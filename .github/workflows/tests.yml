@@ -1,0 +1,46 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+jobs:
+  linux:
+    runs-on: ${{ matrix.on }}
+    container: debian:trixie
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: gcc x64, on: ubuntu-24.04, cc: gcc, make: test}
+          - {name: gcc arm64, on: ubuntu-24.04-arm, cc: gcc, make: test}
+          - {name: clang checkers x64, on: ubuntu-24.04, cc: clang, make: sanitize}
+          - {name: gcc 32-bit, on: ubuntu-24.04, cc: gcc -m32, make: test}
+    name: ${{ matrix.name }}
+    steps:
+      - run: |
+          dpkg --add-architecture i386
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git cmake make gcc gcc-multilib clang \
+              libclang-rt-dev libc6-dev libssl-dev openssl python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make ${{ matrix.make }} OPTIONS=-DQU_WERROR=ON
+        env: {CC: "${{ matrix.cc }}"}
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make test OPTIONS=-DQU_WERROR=ON
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release -j 4
+      - run: ctest --test-dir build -C Release -j 4 --output-on-failure
