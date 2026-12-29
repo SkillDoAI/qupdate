@@ -1,8 +1,8 @@
 /* fault.h - put before a program's source (cc -include): the system call number QU_FAULT fails.
- * QU_FAULT_AS: "error", "access" (EACCES, no locks), "eintr", or "short" for writes and reads that
- * only do a part. QU_FAULT_CALL: only calls of this name count, or with this before it if it ends
- * in ":". QU_FAULT_FOR: so many in a row, not one. fault_test.py and fetch_local_test.py go through
- * all of them.
+ * QU_FAULT_AS: "error", "access" (EACCES, no locks), "gone" (ENOENT), "eintr", or "short" for
+ * writes and reads that only do a part. QU_FAULT_CALL: only calls of this name count, or with this
+ * before it if it ends in ":". QU_FAULT_FOR: so many in a row, not one. fault_test.py and
+ * fetch_local_test.py go through all of them.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -79,6 +79,7 @@ static int fault_now(const char *what, size_t n)
     if (!strcmp(fault_as, "short"))
         return 2;
     errno = !strcmp(fault_as, "eintr")    ? EINTR
+            : !strcmp(fault_as, "gone")   ? ENOENT
             : !strcmp(fault_as, "access") ? (!strcmp(what, "flock") ? ENOLCK : EACCES)
             : strstr(what, "write")       ? ENOSPC
                                           : EIO;

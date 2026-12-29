@@ -101,4 +101,22 @@ __attribute__((format(printf, 3, 4))) static inline int fault_snprintf(char *s, 
 #define qu_mldsa_keypair_internal(...) INNER(mldsa_keypair_internal, __VA_ARGS__)
 #define qu_mldsa_signature(...) INNER(mldsa_signature, __VA_ARGS__)
 #define qu_mldsa_verify(...) INNER(mldsa_verify, __VA_ARGS__)
+#ifdef QU_FAULT_OPENSSL
+#include <openssl/evp.h>
+#undef calloc
+#undef EVP_PKEY_CTX_set_signature_md
+#define calloc(...) FAULT("lib:calloc", NULL, (calloc)(__VA_ARGS__))
+#define EVP(name, bad, ...) FAULT("lib:" #name, bad, (name)(__VA_ARGS__))
+#define EVP_PKEY_CTX_new_from_name(...) EVP(EVP_PKEY_CTX_new_from_name, NULL, __VA_ARGS__)
+#define EVP_PKEY_CTX_new_from_pkey(...) EVP(EVP_PKEY_CTX_new_from_pkey, NULL, __VA_ARGS__)
+#define EVP_PKEY_CTX_set_signature_md(...) EVP(EVP_PKEY_CTX_set_signature_md, 0, __VA_ARGS__)
+#define EVP_PKEY_fromdata_init(...) EVP(EVP_PKEY_fromdata_init, 0, __VA_ARGS__)
+#define EVP_PKEY_fromdata(...) EVP(EVP_PKEY_fromdata, 0, __VA_ARGS__)
+#define EVP_PKEY_verify_init(...) EVP(EVP_PKEY_verify_init, 0, __VA_ARGS__)
+#define EVP_MD_CTX_new() FAULT("lib:EVP_MD_CTX_new", NULL, (EVP_MD_CTX_new)())
+#define EVP_DigestVerifyInit(...) EVP(EVP_DigestVerifyInit, 0, __VA_ARGS__)
+#define EVP_DigestInit_ex(...) EVP(EVP_DigestInit_ex, 0, __VA_ARGS__)
+#define EVP_DigestUpdate(...) EVP(EVP_DigestUpdate, 0, __VA_ARGS__)
+#define EVP_DigestFinal_ex(...) EVP(EVP_DigestFinal_ex, 0, __VA_ARGS__)
+#endif
 #endif

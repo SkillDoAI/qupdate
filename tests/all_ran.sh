@@ -7,7 +7,7 @@
 log=$1/Testing/Temporary/LastTest.log
 want="check-small check-small_p256 check-small_mldsa65 check-small_later check-small_later_p256 vectors-small threads-small fuzz-small
     hash old-0_1 embed-OFF embed-flags embed-settings embed-config embed-QU_REQUIRE_P256_ONLY embed-MBEDTLS_USER_CONFIG_FILE tool must-check terminal faults
-    fetch-fuzz fetch-unit fetch-local readme example-fetch example-message example-release large
+    fetch-fuzz fetch-unit sign-unit fetch-local readme example-fetch example-message example-release large
     verify-small-p-256+ml-dsa-65 verify-small-p-256 verify-small-ml-dsa-65"
 [ "$2" != windows ] || want="check-small check-small_p256 check-small_mldsa65 check-small_later check-small_later_p256 vectors-small
     threads-small fuzz-small hash old-0_1 embed-OFF embed-flags embed-settings embed-QU_REQUIRE_P256_ONLY

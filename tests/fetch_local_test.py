@@ -1519,8 +1519,9 @@ def faults():
             for way in WAYS
             for call in sorted(set(calls[way]))
             for n in range(1, calls[way].count(call) + 1)
-            for how in ("error", "access", "eintr", "short")
+            for how in ("error", "access", "gone", "eintr", "short")
             if how == "error" or not call.startswith("lib:")
+            if how != "gone" or call in ("open", "stat", "lstat")
         ]
         done = list(zip(jobs, pool.map(attempt, jobs)))
     for (way, how, call, n), (_, wrong) in done:
@@ -1541,6 +1542,21 @@ def faults():
         # a kind of call that never failed would be lost in that share
         missing = sorted(set(calls[way]) - set(failed))
         check("each kind of them did, %s" % way, not missing, missing)
+    # a line that takes nothing any more: at the latest while the request is sent, its time runs out
+    late = []
+    for n in range(1, calls["new"].count("send") + 1):
+        cmd = [faulty, "--out", "slow", "--max", "100000", "--idle", "1", "--allow-local"]
+        env = dict(os.environ, QU_FAULT=str(n), QU_FAULT_AS="eintr", QU_FAULT_FOR=str(10**9))
+        env["QU_FAULT_CALL"] = "send"
+        r = subprocess.run(
+            cmd + ["--ca-file", ca_file, at + "whole"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=60,
+        )
+        late.append(r.returncode)
+    check("nothing can be sent", late and set(late) <= {0, 7} and late[0] == 7, late)
     # from one of them on two, or many, fail: a disk or a network that is gone stays gone. Whatever is
     # said then, a wrong file is never called good, and it comes to an end
     many = [

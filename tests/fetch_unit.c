@@ -15,6 +15,14 @@ int fake_getaddrinfo(const char *host, const char *port, const struct addrinfo *
 #define getifaddrs fake_getifaddrs
 #define freeifaddrs(all) (void)(all)
 #define getaddrinfo fake_getaddrinfo
+static int no_roots; /* no list of authorities in any of the usual places */
+#include <mbedtls/x509_crt.h>
+static int fake_parse_file(mbedtls_x509_crt *all, const char *name)
+{
+    return no_roots ? -1 : mbedtls_x509_crt_parse_file(all, name);
+}
+#undef mbedtls_x509_crt_parse_file
+#define mbedtls_x509_crt_parse_file fake_parse_file
 #include "../src/fetch.c"
 #include "test.h"
 
@@ -189,8 +197,17 @@ static void test_parser(void)
     static struct fetch_url base = {.host = "a.test", .port = 443, .path = "x"}, got;
     static struct fetch_head h;
     struct fetch_chunk ch;
+    static const struct {
+        const char *text;
+        int is;
+    } range[] = {{"bytes 0-1/2", 1},  {"bytes 0-1/*", 1}, {"bytes 0-1/*x", 3}, {"bytes 0-1/", 3},
+                 {"bytes 0-1/2x", 3}, {"bytes 0-1/1", 3}, {"bytes 1-0/2", 3},  {"bytes */2", 2}};
+    static const char *const first[] = {"HTTP/1.1 200",   "HTTP/1.1 20",   "HTTP/2.1 200",
+                                        "HTTP/1.x 200",   "HTTP/1.1_200",  "HTTP/1.1 200x",
+                                        "HTTP/1.1 2x0 a", "HTTP/1.1 099 ", "HTTP/1.1 600 "};
+    uint8_t blanks[300];
     char p[4] = "";
-    size_t used;
+    size_t used, i;
     EQ(fetch_dots(p, 0), 1);
     CHECK(p[0] == '/');
     EQ(fetch_url_join(&base, "y", &got), -1); /* no '/' in the old path */
@@ -199,6 +216,23 @@ static void test_parser(void)
     h.lines = 1;
     h.over = 1; /* an empty line that was too long */
     EQ(fetch_head_line(&h), -1);
+    for (i = 0; i < sizeof range / sizeof *range; i++) {
+        memset(&h, 0, sizeof h);
+        EQ(fetch_range(range[i].text, &h), range[i].is);
+    }
+    for (i = 0; i < sizeof first / sizeof *first; i++) {
+        fetch_head_init(&h);
+        h.n = strlen(first[i]);
+        memcpy(h.line, first[i], h.n + 1);
+        EQ(fetch_head_line(&h), i ? -1 : 0);
+    }
+    fetch_head_init(&h);
+    h.over = 1;
+    EQ(fetch_head_line(&h), -1);
+    memset(blanks, ' ', sizeof blanks);
+    blanks[0] = '5';
+    fetch_chunk_init(&ch);
+    EQ(fetch_chunk_feed(&ch, blanks, sizeof blanks, &used), -1);
     memset(&ch, 0, sizeof ch);
     ch.st = 99;
     EQ(fetch_chunk_feed(&ch, (const uint8_t *)"x", 1, &used), -1);
@@ -236,6 +270,11 @@ static void test_options(void)
     o.any_certificate = 1;
     o.file = "/";
     EQ(qu_fetch(&o, url, 1), QU_FETCH_FILE);
+    o.file = "unit";
+    o.any_certificate = 0;
+    no_roots = 1;
+    EQ(qu_fetch(&o, url, 1), QU_FETCH_TLS);
+    no_roots = 0;
     CHECK(access("unit", F_OK) && access("unit.part", F_OK));
 }
 

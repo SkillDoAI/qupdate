@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI
-"""fault_test.py QUPDATE QUPDATE-FAULT QUPDATE-NOMEM QUPDATE-DEEP -- each system call the program makes fails once,
+"""fault_test.py QUPDATE QUPDATE-FAULT QUPDATE-NOMEM QUPDATE-DEEP [QUPDATE-DEEP_OPENSSL] -- each system call the program makes fails once,
 one run for each, and in QUPDATE-DEEP each step of the library. Whatever it is: success is only said when the result is whole, no file is left half written,
 what was there before is still there, and no scraps stay behind."""
 
@@ -133,6 +133,12 @@ WORK = {
             is_ok(d, ["verify", "--pub", p] + REL + ["signed"]) for p in ("one.pub", "two.pub")
         ),
     ),
+    "add to a file's": (
+        ["sign", "--add", "--pub", "one.pub", "--key", "two.key", "noted"],
+        ["noted.sig"],
+        lambda d: all(is_ok(d, ["verify", "--pub", p, "noted"]) for p in ("one.pub", "two.pub")),
+    ),
+    "show a key": (["show", "one.pub"], [], None),
     "verify": (["verify", "--keys", "keys"] + REL + ["signed"], [], None),
     "keys": (
         ["keys", "keys", "one.pub", "two.pub"],
@@ -177,7 +183,12 @@ WORK = {
 }
 failed, faults, hidden, CALLS = [], 0, 0, {}
 LIB = {"QU_FAULT_CALL": "lib:"}
+OPENSSL = dict(LIB, WITH="openssl")  # (each step of ours with OpenSSL instead)
 OLD = {"QU_FAULT_OLD": "1"}  # an old kernel: random numbers come from a file
+
+
+def program(env):
+    return faulty if env is None else sys.argv[5] if "WITH" in env else deep
 
 
 def attempt(what, how, n, env=None):
@@ -188,9 +199,7 @@ def attempt(what, how, n, env=None):
         for name, data in BEFORE.items():
             with open(os.path.join(d, name), "wb") as f:
                 f.write(data)
-        r = run(
-            faulty if env is None else deep, args, d, QU_FAULT=str(n), QU_FAULT_AS=how, **env or {}
-        )
+        r = run(program(env), args, d, QU_FAULT=str(n), QU_FAULT_AS=how, **env or {})
         err = r.stderr.decode(errors="replace")
         said = r.stdout.decode(errors="replace") + err
         if r.returncode not in (0, 1):  # a crash, whether it got as far as the fault or not
@@ -255,7 +264,7 @@ def calls(what, env=None):
     with tempfile.TemporaryDirectory() as d:
         shutil.copytree(base, d, dirs_exist_ok=True)
         args, _, whole = WORK[what]
-        r = run(faulty if env is None else deep, args, d, QU_FAULT="-1", **env or {})
+        r = run(program(env), args, d, QU_FAULT="-1", **env or {})
         names = r.stderr.decode().split("[calls: ")[1:]
         must(r.returncode == 0 and (len(names) > 5 or env) and (not whole or whole(d)), (what, r))
         names = [c.split("]")[0] for c in names]
@@ -271,7 +280,7 @@ def in_a_row(job):
     with tempfile.TemporaryDirectory() as d:
         shutil.copytree(base, d, dirs_exist_ok=True)
         more = dict(env or {}, QU_FAULT=str(n), QU_FAULT_AS=how, QU_FAULT_FOR=str(row))
-        r = run(faulty if env is None else deep, args, d, **more)
+        r = run(program(env), args, d, **more)
         if r.returncode not in (0, 1) or not r.returncode and whole and not whole(d):
             return job, r
     return None
@@ -352,7 +361,7 @@ def held(seconds):
 NO_MEMORY = {  # what is asked for, each how many-th allocation fails, how often at least
     "show": (["show", "one.pub"], 1, 5),
     "show a secret key": (["show", "one.key"], 1, 2),
-    "verify": (["verify", "--pub", "one.pub"] + REL + ["signed"], 3, 5),
+    "verify": (["verify", "--pub", "one.pub"] + REL + ["signed"], 1, 15),
     "checkkey": (["checkkey", "one.key", "one.pub"], 13, 5),
     "add": (["sign", "--add", "--pub", "one.pub", "--key", "two.key", "noted"], 13, 5),
 }
@@ -404,8 +413,9 @@ with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as pool:
         )
     ]
     kinds = {}
-    for env in LIB, OLD:
-        for what, count in zip(WORK, pool.map(lambda w: calls(w, env), WORK)):
+    for env in (LIB, OLD, OPENSSL)[: len(sys.argv) - 3]:
+        some = ("verify", "checkkey", "sign a release") if env is OPENSSL else WORK
+        for what, count in zip(some, pool.map(lambda w: calls(w, env), some)):
             for n, call in enumerate(count, 1):
                 if env is OLD and not call.startswith(("open", "read", "close")):
                     continue
