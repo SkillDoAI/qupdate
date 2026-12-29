@@ -99,7 +99,7 @@ jobs:
               libclang-rt-dev libc6-dev libssl-dev openssl python3 strace curl gpg
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - run: make coverage HOSTILE=1 COVERAGE="97 90"
+      - run: make coverage HOSTILE=1 COVERAGE="97 91 92" # only ever upwards
         env: {CC: clang}
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: ${{ !cancelled() }}
@@ -152,7 +152,7 @@ jobs:
       - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
         shell: bash
         if: ${{ !cancelled() }}
-  # What was merged is published once all of the above is green; only a Mac that GitHub never had for us (cancelled,
+  # A fix or a feature is published once all of the above is green; only a Mac that GitHub never had for us (cancelled,
   # not failed) doesn't hold it up. The version is written into a commit of its own that only the tag has: nothing is
   # ever pushed to main. No stored secret: the token is made for this one job, on this repository's main only. A
   # fork's runs get a token of the fork; a pull request's, one that can only read. Never use pull_request_target or
@@ -175,7 +175,7 @@ jobs:
         id: new
         run: |
           v=$(python3 .github/release.py stamp)
-          [ "$v" ] || { echo "nothing was merged since the last release"; exit; }
+          [ "$v" ] || { echo "no fix or feat since the last release"; exit; }
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "qupdate $v"
           make dist

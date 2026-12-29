@@ -3,7 +3,7 @@ BUILD ?= build
 OPTIONS ?=
 JOBS ?= 4
 SECONDS ?= 60
-COVERAGE ?= 80 70
+COVERAGE ?= 80 70 70
 TESTS ?=
 CMAKE ?= cmake
 
@@ -35,7 +35,7 @@ hostile: ## the downloader against hostile servers: Linux, as root in a containe
 COUNT = -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-O1 -fcoverage-mapping \
     -fprofile-instr-generate=$(abspath $(1))/runs/%p-%m%c.profraw \
     $(if $(filter Linux,$(shell uname)),-mllvm -runtime-counter-relocation)"
-coverage: ## the lines that no test runs; COVERAGE: percent of lines and branches there must be. CC=clang. HOSTILE=1: with "hostile"
+coverage: ## the lines that no test runs; COVERAGE: percent of lines, branches and whole lines there must be. CC=clang. HOSTILE=1: with "hostile"
 	mkdir -p $(BUILD)-coverage $(BUILD)-coverage-hostile
 	touch $(BUILD)-coverage/begin $(BUILD)-coverage-hostile/begin
 	$(MAKE) test BUILD=$(BUILD)-coverage TESTS="-E 'embed|verify|large'" \

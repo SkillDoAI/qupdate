@@ -1,7 +1,7 @@
 """release.py title TEXT | version | stamp | notes ARCHIVE | self-test - versions from the commit subjects
 
 title: is TEXT a conventional commit (https://www.conventionalcommits.org)? stamp: writes the version after the
-last tag's into the header and the guides, and prints it; nothing if nothing was merged since. notes: the text of
+last tag's into the header and the guides, and prints it; nothing if no fix or feat came since. notes: the text of
 the release page. The release job in workflows/tests.yml runs them.
 
 SPDX-License-Identifier: MIT
@@ -43,16 +43,21 @@ def breaks(subject, body):
     return bool(m and m[3]) or bool(re.search(r"^BREAKING[ -]CHANGE: ", body, re.M))
 
 
-def after(
-    version, log
-):  # None: nothing was merged. It never gets from 0.x to 1.0.0: a person does that
-    major, minor, patch = map(int, version.split("."))
+def number(version):
+    return tuple(map(int, version.split(".")))
+
+
+def after(version, header, log):  # None: nothing to release
+    if log and number(header) > number(version):
+        return header  # set by hand, such as 1.0.0, which nothing else leads to
+    major, minor, patch = number(version)
     broken = any(breaks(*c) for c in log)
+    kinds = {m[1] for s, _ in log if (m := SUBJECT.fullmatch(s))}
     if broken and major:
         return "%d.0.0" % (major + 1)
-    if broken or any(s.startswith(("feat:", "feat(")) for s, _ in log):
+    if broken or "feat" in kinds:
         return "%d.%d.0" % (major, minor + 1)
-    return "%d.%d.%d" % (major, minor, patch + 1) if log else None
+    return "%d.%d.%d" % (major, minor, patch + 1) if "fix" in kinds else None
 
 
 def sections(log):
@@ -68,7 +73,7 @@ def sections(log):
 
 def stamp():
     tag = last_tag()
-    new = after(tag[1:], commits(tag))
+    new = after(tag[1:], current(), commits(tag))
     if not new:
         return
     with open(HEADER) as f:
@@ -112,21 +117,23 @@ def self_test():
         assert not SUBJECT.fullmatch(t), t
     fix, feat, docs = ("fix: a", ""), ("feat: a", ""), ("docs: a", "")
     words = ("words", "x\n\nBREAKING CHANGE: b")
-    for version, log, want in (
-        ("0.1.1", [], None),
-        ("0.1.1", [docs], "0.1.2"),
-        ("0.1.1", [("not one", "")], "0.1.2"),
-        ("0.1.9", [docs, fix], "0.1.10"),
-        ("0.1.1", [fix, feat], "0.2.0"),
-        ("0.1.1", [("feat(fetch): a", "")], "0.2.0"),
-        ("0.9.1", [("fix!: a", "")], "0.10.0"),
-        ("0.1.1", [words], "0.2.0"),
-        ("1.2.3", [fix], "1.2.4"),
-        ("1.2.3", [feat, fix], "1.3.0"),
-        ("1.2.3", [("feat!: a", "")], "2.0.0"),
-        ("1.2.3", [words], "2.0.0"),
+    for version, header, log, want in (
+        ("0.1.1", "0.1.1", [], None),
+        ("0.1.1", "0.1.1", [docs, ("not one", ""), ("perf: a", "")], None),
+        ("0.1.9", "0.1.1", [docs, fix], "0.1.10"),
+        ("0.1.1", "0.1.1", [fix, feat], "0.2.0"),
+        ("0.1.1", "0.1.1", [("feat(fetch): a", "")], "0.2.0"),
+        ("0.9.1", "0.1.1", [("fix!: a", "")], "0.10.0"),
+        ("0.1.1", "0.1.1", [words], "0.2.0"),
+        ("1.2.3", "1.0.0", [fix], "1.2.4"),
+        ("1.2.3", "1.0.0", [feat, fix], "1.3.0"),
+        ("1.2.3", "1.0.0", [("feat!: a", "")], "2.0.0"),
+        ("1.2.3", "1.0.0", [words], "2.0.0"),
+        ("0.1.0", "0.1.1", [docs], "0.1.1"),  # by hand
+        ("0.10.2", "1.0.0", [fix], "1.0.0"),
+        ("0.1.1", "0.2.0", [], None),
     ):
-        assert after(version, log) == want, (version, log)
+        assert after(version, header, log) == want, (version, header, log)
     parts = {
         k: v for k, v in sections([words, ("fix(a): b", ""), docs, ("perf!: c", "")]).items() if v
     }
