@@ -1,7 +1,10 @@
 cmake_minimum_required(VERSION 3.18...4.1)
-file(STRINGS include/qupdate.h version REGEX "^#define QU_VERSION \"")
-string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" version "${version}")
-project(qupdate VERSION ${version} LANGUAGES C)
+file(READ include/qupdate.h header)
+foreach(part MAJOR MINOR PATCH)
+    string(REGEX MATCH "define QU_VERSION_${part} ([0-9]+)" version "${header}")
+    set(QU_${part} ${CMAKE_MATCH_1})
+endforeach()
+project(qupdate VERSION ${QU_MAJOR}.${QU_MINOR}.${QU_PATCH} LANGUAGES C)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS include/qupdate.h)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)

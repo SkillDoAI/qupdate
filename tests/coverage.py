@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI
-"""coverage.py LINES BRANCHES BUILD... -- how much of our own code did the tests in these build folders
+"""coverage.py LINES BRANCHES WHOLE BUILD... -- how much of our own code did the tests in these build folders
 run? (Not of mbedTLS and mldsa-native.) The programs there were built for it by `make coverage`, and
 left what they saw in BUILD/runs since BUILD/begin was written. Prints the lines nobody came by, the
 lines with a way not taken, and the shares: of all together, and of each crypto library and policy by
-its own test_check alone. Fails if that is less than LINES or BRANCHES percent of all, or less than EACH
+its own test_check alone. WHOLE is what Codecov shows: lines with every
+way taken. Fails if that is less than LINES, BRANCHES or WHOLE percent of all, or less than EACH
 for one library and policy. Code for another
 system or compiler is in none of the numbers; it is listed as "not built here"."""
 
@@ -13,7 +14,7 @@ import glob, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 EACH = 97, 70  # of a library's file, by its own test_check: percent of lines, of branches
-least, builds = [float(a) for a in sys.argv[1:3]], sys.argv[3:]
+least, builds = [float(a) for a in sys.argv[1:4]], sys.argv[4:]
 top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sources = sorted(glob.glob(top + "/src/*.[ch]") + glob.glob(top + "/tool/*.c"))
 
@@ -145,10 +146,15 @@ def row(name, *shares):
     print("%-36s" % name + "".join("%8s" % ("-" if s is None else "%.1f%%" % s) for s in shares))
 
 
-print("\n%d runs of %d programs\n%-36s   lines  branches" % (len(runs), len(programs), ""))
+print(
+    "\n%d runs of %d programs\n%-36s   lines  branches  whole lines"
+    % (len(runs), len(programs), "")
+)
 for name in lines:
     row(name, share([lines[name]]), share([ways[name]]))
-total = share(lines.values()), share(ways.values())
+missed = {(name, n) for name in ways for (n, _), c in ways[name].items() if not c}
+whole = [{n: c > 0 and (name, n) not in missed for n, c in lines[name].items()} for name in lines]
+total = share(lines.values()), share(ways.values()), share(whole)
 row("all", *total)
 
 print("\nby test_check alone")
@@ -177,7 +183,8 @@ for library in "small", "openssl":
 if thin:
     sys.exit("coverage.py: too little of " + ", ".join(thin))
 
-if total[0] < least[0] or total[1] < least[1]:
+if any(t < l for t, l in zip(total, least)):
     sys.exit(
-        "coverage.py: there should be %g%% of the lines and %g%% of the branches" % tuple(least)
+        "coverage.py: it should be %g%% of the lines, %g%% of the branches, %g%% whole"
+        % tuple(least)
     )

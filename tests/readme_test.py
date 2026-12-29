@@ -11,13 +11,8 @@ source, build, mbedtls, mldsa = map(os.path.abspath, sys.argv[1:5])
 options = [o for o in sys.argv[5:] if not o.startswith("-DPOINTER")]
 with open(os.path.join(source, "README.md")) as f:
     text = f.read()
-with open(os.path.join(source, "include/qupdate.h")) as f:
-    version = re.search(r'QU_VERSION "(.*?)"', f.read()).group(1)
 with open(os.path.join(source, "skills/qupdate/SKILL.md")) as f:
     skill = f.read()
-for name, t in ("README", text), ("skill", skill):
-    if set(re.findall(r"(?:qupdate-|v)(\d+\.\d+\.\d+)", t)) != {version}:
-        sys.exit("the %s names another version than %s" % (name, version))
 text = text.split("## Quick start")[1].split("\n## ")[0]
 blocks = re.findall(r"```(\w+)\n(.*?)```", text, re.S)
 sh = [b for kind, b in blocks if kind == "sh"]

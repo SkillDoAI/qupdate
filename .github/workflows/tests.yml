@@ -3,9 +3,9 @@ on: # not every push: minutes cost, and `make test` and the like run anywhere. "
   push:
     branches: [main, "ci/**"]
   pull_request:
-concurrency: # a newer one ends the older
+concurrency: # a newer one ends the older, but not on main: that may be publishing
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
@@ -17,6 +17,7 @@ jobs:
         with: {persist-credentials: false}
       - run: pipx install clang-format==23.1.8 && pipx install ruff==0.15.16 && pipx install shfmt-py==3.13.0.3
       - run: make format-check
+      - run: python3 .github/release.py self-test
       - name: Doxygen, the same one everywhere # a new version: change both lines
         run: |
           curl -sSfLo doxygen.tar.gz "https://github.com/doxygen/doxygen/releases/download/Release_${V//./_}/doxygen-$V.linux.bin.tar.gz"
@@ -98,7 +99,7 @@ jobs:
               libclang-rt-dev libc6-dev libssl-dev openssl python3 strace curl gpg
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - run: make coverage HOSTILE=1 COVERAGE="97 90"
+      - run: make coverage HOSTILE=1 COVERAGE="97 91 92" # only ever upwards
         env: {CC: clang}
       - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         if: ${{ !cancelled() }}
@@ -112,14 +113,14 @@ jobs:
         env: {CC: clang}
   macos:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40 # more than its steps together: a step out of time fails the job, no machine cancels it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - run: make test OPTIONS=-DQU_WERROR=ON
-      - run: sh tests/all_ran.sh build
-      - run: make policy
-      - run: make threads # (the thread checker doesn't start in a container)
+      - {run: make test OPTIONS=-DQU_WERROR=ON, timeout-minutes: 15}
+      - {run: sh tests/all_ran.sh build, timeout-minutes: 1}
+      - {run: make policy, timeout-minutes: 5}
+      - {run: make threads, timeout-minutes: 15} # (the thread checker doesn't start in a container)
   windows:
     runs-on: windows-2025
     timeout-minutes: 30
@@ -151,3 +152,56 @@ jobs:
       - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
         shell: bash
         if: ${{ !cancelled() }}
+  # A fix or a feature is published once all of the above is green; only a Mac that GitHub never had for us (cancelled,
+  # not failed) doesn't hold it up. The version is written into a commit of its own that only the tag has: nothing is
+  # ever pushed to main. No stored secret: the token is made for this one job, on this repository's main only. A
+  # fork's runs get a token of the fork; a pull request's, one that can only read. Never use pull_request_target or
+  # workflow_run here: they give a stranger's code more.
+  release:
+    needs: [format-and-docs, linux, coverage, macos, windows]
+    if: >-
+      !cancelled() && github.repository == 'SkillDoAI/qupdate' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && needs.format-and-docs.result == 'success' &&
+      needs.linux.result == 'success' && needs.coverage.result == 'success' && needs.windows.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Was an earlier run stopped halfway?
+        run: sh .github/unfinished.sh
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
+      - name: The next version
+        id: new
+        run: |
+          v=$(python3 .github/release.py stamp)
+          [ "$v" ] || { echo "no fix or feat since the last release"; exit; }
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "qupdate $v"
+          make dist
+          python3 .github/release.py notes "build/qupdate-$v.tar.gz" >notes.md
+          [ "$MAC" = success ] || echo "::warning::published without the tests on a Mac: GitHub had none"
+          cat notes.md
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+        env: {MAC: "${{ needs.macos.result }}"}
+      - name: Does the archive build, and say that version?
+        if: steps.new.outputs.version
+        run: |
+          mkdir "$RUNNER_TEMP/x" && tar xzf "build/qupdate-$V.tar.gz" -C "$RUNNER_TEMP/x"
+          make -C "$RUNNER_TEMP/x/qupdate-$V" test TESTS="-R '^(check-small|tool|readme)'"
+          grep -q "^CMAKE_PROJECT_VERSION:STATIC=$V$" "$RUNNER_TEMP/x/qupdate-$V/build/CMakeCache.txt"
+        env: {V: "${{ steps.new.outputs.version }}"}
+      - name: Publish
+        if: steps.new.outputs.version
+        run: |
+          gh auth setup-git
+          git tag "v$V" && git push origin "refs/tags/v$V"
+          gh release create "v$V" "build/qupdate-$V.tar.gz" --verify-tag --title "qupdate $V" --notes-file notes.md ||
+              { git push origin ":refs/tags/v$V"; exit 1; } # or the next try would find nothing new
+        env:
+          V: ${{ steps.new.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
