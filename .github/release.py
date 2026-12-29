@@ -48,8 +48,8 @@ def number(version):
 
 
 def after(version, header, log):  # None: nothing to release
-    if log and number(header) > number(version):
-        return header  # set by hand, such as 1.0.0, which nothing else leads to
+    if log and number(header) > number(version):  # set by hand, such as 1.0.0
+        return max(header, after(version, version, log) or header, key=number)
     major, minor, patch = number(version)
     broken = any(breaks(*c) for c in log)
     kinds = {m[1] for s, _ in log if (m := SUBJECT.fullmatch(s))}
@@ -131,6 +131,7 @@ def self_test():
         ("1.2.3", "1.0.0", [words], "2.0.0"),
         ("0.1.0", "0.1.1", [docs], "0.1.1"),  # by hand
         ("0.10.2", "1.0.0", [fix], "1.0.0"),
+        ("0.1.1", "0.1.2", [words, fix], "0.2.0"),  # not less than the commits ask for
         ("0.1.1", "0.2.0", [], None),
     ):
         assert after(version, header, log) == want, (version, header, log)

@@ -15,7 +15,7 @@ echo "$all" | grep -q '^false v' || {
 if echo "$all" | grep -q "^false $tag "; then
     exit 0
 fi
-if [ "$(git log -1 --format=%an "$tag")" != "github-actions[bot]" ]; then
+if [ "$(git log -1 --format="%an: %s" "$tag")" != "github-actions[bot]: qupdate ${tag#v}" ]; then
     echo "::warning::$tag has no release, and wasn't made here: it stays"
     exit 0
 fi

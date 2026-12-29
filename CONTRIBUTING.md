@@ -16,7 +16,7 @@ A pull request becomes one commit on `main` with the request's title, written as
 | `perf:` `docs:` `test:` `build:` `ci:` `refactor:` `style:` `chore:` `revert:` | no release | no release |
 
 A place may follow: `fix(fetch): ...`. 1.0.0 comes only by hand: a
-version in the header of `main` that is higher than the last release is taken as it is.
+version in the header of `main` that is higher than the last release is taken as it is, unless the titles ask for more.
 
 ## A release
 
