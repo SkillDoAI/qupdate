@@ -1,7 +1,7 @@
-"""release.py title TEXT | version | stamp | notes ARCHIVE | self-test - versions from the commit subjects
+"""release.py title TEXT | version | tag | stamp | notes ARCHIVE | self-test - versions from the commit subjects
 
 title: is TEXT a conventional commit (https://www.conventionalcommits.org)? stamp: writes the version after the
-last tag's into the header and the guides, and prints it; nothing if no fix or feat came since. notes: the text of
+last tag's into the header and the guides, and prints it; nothing if no fix or feat came since. tag: the last one. notes: the text of
 the release page. The release job in workflows/tests.yml runs them.
 
 SPDX-License-Identifier: MIT
@@ -148,6 +148,8 @@ if sys.argv[1:2] == ["title"] and len(sys.argv) == 3:
         sys.exit('a title looks like "fix: what it mends", with one of: ' + ", ".join(KINDS))
 elif sys.argv[1:] == ["version"]:
     print(current())
+elif sys.argv[1:] == ["tag"]:
+    print(last_tag())
 elif sys.argv[1:] == ["stamp"]:
     stamp()
 elif sys.argv[1:2] == ["notes"] and len(sys.argv) == 3:
