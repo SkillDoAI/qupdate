@@ -113,14 +113,14 @@ jobs:
         env: {CC: clang}
   macos:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40 # more than its steps together: a step out of time fails the job, no machine cancels it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - run: make test OPTIONS=-DQU_WERROR=ON
-      - run: sh tests/all_ran.sh build
-      - run: make policy
-      - run: make threads # (the thread checker doesn't start in a container)
+      - {run: make test OPTIONS=-DQU_WERROR=ON, timeout-minutes: 15}
+      - {run: sh tests/all_ran.sh build, timeout-minutes: 1}
+      - {run: make policy, timeout-minutes: 5}
+      - {run: make threads, timeout-minutes: 15} # (the thread checker doesn't start in a container)
   windows:
     runs-on: windows-2025
     timeout-minutes: 30
@@ -152,12 +152,17 @@ jobs:
       - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
         shell: bash
         if: ${{ !cancelled() }}
-  # A version in the header without a tag is published once all of the above is green. No stored secret: the token is
+  # A version in the header without a tag is published once all of the above is green; only a Mac that GitHub never
+  # had for us (cancelled, not failed) doesn't hold it up. No stored secret: the token is
   # made for this one job, on this repository's main only. A fork's runs get a token of the fork; a pull request's, one
   # that can only read. Never use pull_request_target or workflow_run here: they give a stranger's code more.
   release:
     needs: [format-and-docs, linux, coverage, macos, windows]
-    if: github.repository == 'SkillDoAI/qupdate' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && github.repository == 'SkillDoAI/qupdate' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && needs.format-and-docs.result == 'success' &&
+      needs.linux.result == 'success' && needs.coverage.result == 'success' && needs.windows.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'cancelled')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -168,13 +173,14 @@ jobs:
       - name: Is there something to publish?
         id: new
         run: |
-          v=$(sed -n 's/^.define QU_VERSION "\([0-9.]*\)".*/\1/p' include/qupdate.h)
-          [ "$v" ]
+          v=$(python3 .github/release.py version)
           if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "v$v is out already"; exit; fi
           make dist
           python3 .github/release.py notes "build/qupdate-$v.tar.gz" >notes.md
+          [ "$MAC" = success ] || echo "::warning::published without the tests on a Mac: GitHub had none"
           cat notes.md
           echo "version=$v" >>"$GITHUB_OUTPUT"
+        env: {MAC: "${{ needs.macos.result }}"}
       - name: Publish
         if: steps.new.outputs.version
         run: gh release create "v$V" "build/qupdate-$V.tar.gz" --target "$GITHUB_SHA" --title "qupdate $V" --notes-file notes.md

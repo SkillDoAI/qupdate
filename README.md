@@ -159,8 +159,8 @@ With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.
 ```cmake
 include(FetchContent)
 FetchContent_Declare(qupdate
-    URL https://github.com/SkillDoAI/qupdate/releases/download/v0.1.1/qupdate-0.1.1.tar.gz
-    URL_HASH SHA256=...) # it is on the page of that release
+    URL https://github.com/SkillDoAI/qupdate/releases/download/v.../qupdate-....tar.gz
+    URL_HASH SHA256=...) # ready to copy: https://github.com/SkillDoAI/qupdate/releases/latest
 FetchContent_MakeAvailable(qupdate)
 target_link_libraries(teapot PRIVATE qupdate::qupdate)
 ```

@@ -33,12 +33,18 @@ extern "C" {
 #define QU_MUST_CHECK
 #endif
 
-/** @name This header's version. What changes with which number: docs/COMPATIBILITY.md
+/** @name This header's version: these three numbers, and all else follows. What changes with which
+ * number: docs/COMPATIBILITY.md
  * @{ */
 #define QU_VERSION_MAJOR 0 /**< may break something */
 #define QU_VERSION_MINOR 1 /**< adds something; before 1.0.0 it may break something too */
 #define QU_VERSION_PATCH 1 /**< mends something */
-#define QU_VERSION "0.1.1" /**< the same as text; CMake takes it from here */
+/** @cond */
+#define QU_I_TEXT(a, b, c) #a "." #b "." #c
+#define QU_I_VERSION(a, b, c) QU_I_TEXT(a, b, c)
+/** @endcond */
+/** The same as text, such as "1.2.3". */
+#define QU_VERSION QU_I_VERSION(QU_VERSION_MAJOR, QU_VERSION_MINOR, QU_VERSION_PATCH)
 /** For the preprocessor: \#if QU_VERSION_NUMBER >= 1002000 is 1.2.0 or later. */
 #define QU_VERSION_NUMBER (QU_VERSION_MAJOR * 1000000 + QU_VERSION_MINOR * 1000 + QU_VERSION_PATCH)
 /** The version of the library that was linked. If it isn't QU_VERSION, the header is of another

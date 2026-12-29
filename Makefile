@@ -53,14 +53,13 @@ fuzz: ## guided fuzzing for SECONDS (60) with JOBS (4); needs CC=clang with libF
 	$(CMAKE) --build $(BUILD)-fuzz -j$(JOBS) --target guided qupdate-tool
 	cd $(BUILD)-fuzz && sh "$(CURDIR)/tests/guided.sh" $$PWD/qupdate $$PWD/tests/guided $(SECONDS) $(JOBS)
 
+V = $(shell python3 .github/release.py version)
 docs: ## the public interface as HTML, from the headers in include/; needs doxygen
 	mkdir -p "$(BUILD)"
-	(cat Doxyfile; echo 'OUTPUT_DIRECTORY = "$(BUILD)/docs"'; \
-	    sed -n 's/^#define QU_VERSION \(".*"\).*/PROJECT_NUMBER = \1/p' include/qupdate.h) | doxygen -
+	(cat Doxyfile; echo 'OUTPUT_DIRECTORY = "$(BUILD)/docs"'; echo 'PROJECT_NUMBER = $V') | doxygen -
 	@grep -nE "\]\([^)]*\)" "$(BUILD)"/docs/html/*.html; [ $$? = 1 ] # 0: a link it left as it was; 2: no pages
 	@echo "$(BUILD)/docs/html/index.html"
 
-V = $(shell sed -n 's/^.define QU_VERSION "\(.*\)".*/\1/p' include/qupdate.h)
 dist: ## the archive of a release, from what is committed; the same bytes each time
 	mkdir -p "$(BUILD)"
 	git archive --format=tar.gz --prefix=qupdate-$V/ -o "$(BUILD)/qupdate-$V.tar.gz" HEAD

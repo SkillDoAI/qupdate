@@ -19,7 +19,8 @@ A place may follow: `fix(fetch): ...`.
 
 ## A release
 
-1. `make bump` writes the next version into the header, the README, the signing guide and the skill.
+1. `make bump` writes the next version into the header, where it stands once, and the README's
+   quick start.
 2. A pull request with that: `chore(release): 0.1.2`.
 3. Once it is merged and the tests on `main` are green, the workflow makes the tag and the release page.
 

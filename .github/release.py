@@ -1,7 +1,7 @@
-"""release.py title TEXT | bump | notes ARCHIVE | self-test - versions from the commit subjects
+"""release.py title TEXT | version | bump | notes ARCHIVE | self-test - versions from the commit subjects
 
 title: is TEXT a conventional commit (https://www.conventionalcommits.org)? bump: writes the version that the
-commits since the last tag ask for into the header, README, guide and skill. notes: the text of the release page.
+commits since the last tag ask for into the header and the README. notes: the text of the release page.
 
 SPDX-License-Identifier: MIT
 Copyright (c) 2026 SkillDoAI
@@ -12,7 +12,7 @@ import hashlib, os, re, subprocess, sys
 KINDS = "feat fix perf docs test build ci refactor style chore revert".split()
 SUBJECT = re.compile(r"(%s)(\([a-z0-9-]+\))?(!)?: (\S.*)" % "|".join(KINDS))
 REPO = "https://github.com/SkillDoAI/qupdate"
-FILES = "README.md", "docs/SIGNING.md", "skills/qupdate/SKILL.md"
+README = "README.md"
 HEADER = "include/qupdate.h"
 
 
@@ -22,7 +22,8 @@ def git(*a):
 
 def current():
     with open(HEADER) as f:
-        return re.search(r'define QU_VERSION "(\d+\.\d+\.\d+)"', f.read()).group(1)
+        n = re.findall(r"^#define QU_VERSION_(?:MAJOR|MINOR|PATCH) (\d+) ", f.read(), re.M)
+    return ".".join(n) if len(n) == 3 else sys.exit("no version in " + HEADER)
 
 
 def last_tag():
@@ -63,14 +64,12 @@ def bump():
         text = f.read()
     for name, n in zip(("MAJOR", "MINOR", "PATCH"), new.split(".")):
         text = re.sub(r"(define QU_VERSION_%s )\d+" % name, r"\g<1>" + n, text)
-    text = text.replace('QU_VERSION "%s"' % old, 'QU_VERSION "%s"' % new)
     with open(HEADER, "w") as f:
         f.write(text)
-    for name in FILES:
-        with open(name) as f:
-            text = f.read()
-        with open(name, "w") as f:
-            f.write(re.sub(r"(qupdate-|\bv)" + re.escape(old) + r"\b", r"\g<1>" + new, text))
+    with open(README) as f:
+        text = f.read()
+    with open(README, "w") as f:
+        f.write(text.replace("GIT_TAG v%s)" % old, "GIT_TAG v%s)" % new))
     print(new)
 
 
@@ -120,6 +119,8 @@ os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 if sys.argv[1:2] == ["title"] and len(sys.argv) == 3:
     if not SUBJECT.fullmatch(sys.argv[2]):
         sys.exit('a title looks like "fix: what it mends", with one of: ' + ", ".join(KINDS))
+elif sys.argv[1:] == ["version"]:
+    print(current())
 elif sys.argv[1:] == ["bump"]:
     bump()
 elif sys.argv[1:2] == ["notes"] and len(sys.argv) == 3:
