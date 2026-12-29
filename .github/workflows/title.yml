@@ -1,0 +1,16 @@
+name: title
+on: # a pull request becomes one commit, with its title: the next version comes from those
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  title:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: python3 .github/release.py title "$TITLE"
+        env: # never in the script itself: a title is text from anyone
+          TITLE: ${{ github.event.pull_request.title }}

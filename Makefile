@@ -7,7 +7,7 @@ COVERAGE ?= 80 70
 TESTS ?=
 CMAKE ?= cmake
 
-.PHONY: all test sanitize threads hostile coverage policy fuzz docs dist format format-check install clean help
+.PHONY: all test sanitize threads hostile coverage policy fuzz docs dist bump format format-check install clean help
 
 all: ## the library, qupdate and qupdate-fetch
 	$(CMAKE) -S . -B $(BUILD) -DQU_BUILD_FETCH=ON $(OPTIONS)
@@ -65,6 +65,9 @@ dist: ## the archive of a release, from what is committed; the same bytes each t
 	mkdir -p "$(BUILD)"
 	git archive --format=tar.gz --prefix=qupdate-$V/ -o "$(BUILD)/qupdate-$V.tar.gz" HEAD
 	cd "$(BUILD)" && openssl dgst -sha256 -r qupdate-$V.tar.gz
+
+bump: ## the next version, as the commits since the last release ask for; then a pull request with it
+	python3 .github/release.py bump
 
 C_FILES = $(shell git ls-files -co --exclude-standard '*.c' '*.h')
 PY_FILES = $(shell git ls-files -co --exclude-standard '*.py')
