@@ -11,25 +11,32 @@ GUIDED_DIR=$(mktemp -d)
 export GUIDED_DIR QU_PASSPHRASE="a pass phrase for tests"
 trap 'rm -rf "$GUIDED_DIR"' EXIT
 c=$PWD/guided-corpus
-( cd "$GUIDED_DIR"
-  echo data >app
-  "$tool" newkey a >/dev/null
-  "$tool" newkey b >/dev/null
-  "$tool" keys keys a.pub b.pub
-  "$tool" sign --key a.key --key b.key --release app 1.0 linux app
-  seed() { { printf %s "$1"; cat; } >"$c/seed-$1$2"; }
-  seed r 0 <app.sig
-  tail -n +7 app.sig | seed s 0
-  seed k 0 <keys
-  seed p 0 <a.pub
-  head -c 390 a.key | seed x 0
-  "$tool" tosign --pub a.pub --release app 1.0 linux app
-  printf '0E\002\040%032d\002\041\000%032d' 1 2 | seed d 0
-  printf '0Y0\023\006\007\052\206\110\316\075\002\001\006\010\052\206\110\316\075\003\001\007\003\102\000\004%064d' 1 | seed a 0
-  printf 'HTTP/1.1 206 OK\r\nContent-Range: bytes 5-9/10\r\nContent-Length: 5\r\nLocation: /x\r\n\r\n' | seed h 0
-  printf 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' | seed h 1
-  printf '5;a=b\r\nhello\r\n0\r\nX: y\r\n\r\n' | seed c 0
-  printf 'https://[2606:50c0::1]:444/a/../b?c#d' | seed u 0
-  printf 'https://a.test/x' | seed u 1 )
+(
+    cd "$GUIDED_DIR"
+    echo data >app
+    "$tool" newkey a >/dev/null
+    "$tool" newkey b >/dev/null
+    "$tool" keys keys a.pub b.pub
+    "$tool" sign --key a.key --key b.key --release app 1.0 linux app
+    seed() { {
+        printf %s "$1"
+        cat
+    } >"$c/seed-$1$2"; }
+    seed r 0 <app.sig
+    tail -n +7 app.sig | seed s 0
+    seed k 0 <keys
+    seed p 0 <a.pub
+    head -c 390 a.key | seed x 0
+    "$tool" tosign --pub a.pub --release app 1.0 linux app
+    printf '0E\002\040%032d\002\041\000%032d' 1 2 | seed d 0
+    printf '0Y0\023\006\007\052\206\110\316\075\002\001\006\010\052\206\110\316\075\003\001\007\003\102\000\004%064d' 1 | seed a 0
+    printf 'HTTP/1.1 206 OK\r\nContent-Range: bytes 5-9/10\r\nContent-Length: 5\r\nLocation: /x\r\n\r\n' | seed h 0
+    printf 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' | seed h 1
+    printf '5;a=b\r\nhello\r\n0\r\nX: y\r\n\r\n' | seed c 0
+    printf 'https://[2606:50c0::1]:444/a/../b?c#d' | seed u 0
+    printf 'https://a.test/x' | seed u 1
+    printf '\300\250\001\001' | seed i 0
+    printf '\040\002\300\250\001\001aaaaaaaaaa' | seed i 1
+)
 "$fuzz" -max_total_time="$seconds" -max_len=20000 -timeout=10 -rss_limit_mb=2000 -fork="$jobs" \
     -artifact_prefix=guided-found/ guided-corpus

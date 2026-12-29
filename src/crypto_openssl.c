@@ -1,4 +1,5 @@
-/* crypto_openssl.c - crypto.h with OpenSSL: 3.5 or later, or 3.0 where ML-DSA-65 isn't required
+/* crypto_openssl.c - crypto.h with OpenSSL: 3.5 or later, or 3.0 to check p-256 alone, without the
+ * tool
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -11,13 +12,16 @@
 #include <openssl/opensslv.h>
 #include <openssl/params.h>
 
+#include <stdlib.h>
+
 #if defined QU_NEED_MLDSA65 && OPENSSL_VERSION_NUMBER < 0x30500000L
-#error "ML-DSA-65 needs OpenSSL 3.5 or later (or QU_REQUIRE=p-256, or the other crypto library)"
+#error \
+    "ML-DSA-65 needs OpenSSL 3.5 or later (or QU_CRYPTO=small, or both QU_REQUIRE=p-256 and QU_BUILD_TOOL=OFF)"
 #endif
 
 /* No error is left in OpenSSL's queue, where a caller's TLS code would trip over it, and those that
  * were there before stay */
-int qu_c_sha256(const void *data, size_t n, unsigned char out[32])
+int qu_i_sha256(const void *data, size_t n, unsigned char out[32])
 {
     int r;
     ERR_set_mark();
@@ -27,7 +31,8 @@ int qu_c_sha256(const void *data, size_t n, unsigned char out[32])
 }
 
 /* Whether OpenSSL ran into trouble of its own since the mark: no memory, no such algorithm.
- * Some versions keep one such case to themselves; it reads as a bad signature, never as a good one. */
+ * Some versions keep one such case to themselves, and before 3.3 only the last error can be seen:
+ * then it reads as a bad signature, never as a good one. */
 static int in_trouble(void)
 {
     int fatal = 0;
@@ -54,10 +59,10 @@ static int verify(const char *type, const char *group, const unsigned char *pub,
     *q++ = OSSL_PARAM_construct_octet_string(OSSL_PKEY_PARAM_PUB_KEY, (void *)pub, pub_n);
     *q = OSSL_PARAM_construct_end();
     kc = EVP_PKEY_CTX_new_from_name(NULL, type, NULL);
-    if (!kc || EVP_PKEY_fromdata_init(kc) != 1
-        || EVP_PKEY_fromdata(kc, &key, EVP_PKEY_PUBLIC_KEY, p) != 1)
+    if (!kc || EVP_PKEY_fromdata_init(kc) != 1 ||
+        EVP_PKEY_fromdata(kc, &key, EVP_PKEY_PUBLIC_KEY, p) != 1)
         goto done; /* a trusted key that is no key: it can't be checked */
-    if (md) { /* data is the hash */
+    if (md) {      /* data is the hash */
         raw = EVP_PKEY_CTX_new_from_pkey(NULL, key, NULL);
         if (raw && EVP_PKEY_verify_init(raw) == 1 && EVP_PKEY_CTX_set_signature_md(raw, md) == 1)
             r = EVP_PKEY_verify(raw, sig, sig_n, data, n) == 1;
@@ -77,47 +82,57 @@ done:
     return r;
 }
 
-int qu_c_p256(const unsigned char *pub, const unsigned char sha256[32], const unsigned char *sig,
+int qu_i_p256(const unsigned char *pub, const unsigned char sha256[32], const unsigned char *sig,
               size_t sig_n)
 {
     return verify("EC", "prime256v1", pub, QU_P256_PUB, EVP_sha256(), sha256, 32, sig, sig_n);
 }
 
 #ifdef QU_NEED_MLDSA65
-int qu_c_mldsa65(const unsigned char *pub, const void *content, size_t n,
+int qu_i_mldsa65(const unsigned char *pub, const void *content, size_t n,
                  const unsigned char sig[QU_MLDSA65_SIG])
 {
     return verify("ML-DSA-65", NULL, pub, QU_MLDSA65_PUB, NULL, content, n, sig, QU_MLDSA65_SIG);
 }
 #endif
 
+struct qu_hash {
+    EVP_MD_CTX *c;
+    int failed; /* anywhere: then there is no hash at the end */
+};
+
 struct qu_hash *qu_hash_new(void)
 {
-    EVP_MD_CTX *c;
+    struct qu_hash *h = calloc(1, sizeof *h);
+    if (!h)
+        return NULL;
     ERR_set_mark();
-    c = EVP_MD_CTX_new();
-    if (c && EVP_DigestInit_ex(c, EVP_sha256(), NULL) != 1) {
-        EVP_MD_CTX_free(c);
-        c = NULL;
-    }
+    h->c = EVP_MD_CTX_new();
+    h->failed = !h->c || EVP_DigestInit_ex(h->c, EVP_sha256(), NULL) != 1;
     ERR_pop_to_mark();
-    return (struct qu_hash *)c;
+    return h;
 }
 
 void qu_hash_add(struct qu_hash *h, const void *data, size_t n)
 {
-    /* A failure shows at the end: OpenSSL refuses to finish such a hash */
+    if (!h || h->failed)
+        return;
     ERR_set_mark();
-    (void)EVP_DigestUpdate((EVP_MD_CTX *)h, data, n);
+    h->failed = EVP_DigestUpdate(h->c, data, n) != 1;
     ERR_pop_to_mark();
 }
 
 int qu_hash_end(struct qu_hash *h, unsigned char sha256[32])
 {
-    int ok;
+    int failed;
+    if (!h)
+        return -1;
+    failed = h->failed;
     ERR_set_mark();
-    ok = EVP_DigestFinal_ex((EVP_MD_CTX *)h, sha256, NULL);
-    EVP_MD_CTX_free((EVP_MD_CTX *)h);
+    if (!failed)
+        failed = EVP_DigestFinal_ex(h->c, sha256, NULL) != 1;
+    EVP_MD_CTX_free(h->c);
+    free(h);
     ERR_pop_to_mark();
-    return ok == 1 ? 0 : -1;
+    return failed ? -1 : 0;
 }

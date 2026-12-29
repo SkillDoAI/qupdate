@@ -1,5 +1,5 @@
-/* qu_mldsa_config.h - mldsa-native as this library uses it: ML-DSA-65 in portable C. Signing and keys
- * only with the signing part.
+/* qu_mldsa_config.h - mldsa-native as this library uses it: ML-DSA-65 in portable C. Signing and
+ * keys only with the signing part.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -28,7 +28,7 @@ static inline void mld_zeroize(void *p, size_t n)
 #define MLD_CONFIG_CUSTOM_RANDOMBYTES
 static inline int mld_randombytes(uint8_t *p, size_t n)
 {
-    return qu_random(p, n);
+    return qu_i_random(p, n);
 }
 #else
 #define MLD_CONFIG_NO_KEYPAIR_API

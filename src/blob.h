@@ -1,6 +1,8 @@
 /* blob.h - reading the library's own formats (docs/FORMAT.md). Input is untrusted: every length is
  * checked against what is there before it is used.
  *
+ * qu_i_... are functions for these sources only. The public ones are those in include/.
+ *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
@@ -38,7 +40,7 @@ struct qu_keys {
     struct qu_records key[2];
 };
 
-static inline uint32_t qu_get(const unsigned char *p, int bytes)
+static inline uint32_t qu_i_get(const unsigned char *p, int bytes)
 {
     uint32_t v = 0;
     while (bytes--)
@@ -46,7 +48,7 @@ static inline uint32_t qu_get(const unsigned char *p, int bytes)
     return v;
 }
 
-static inline void qu_put(unsigned char *p, uint32_t v, int bytes)
+static inline void qu_i_put(unsigned char *p, uint32_t v, int bytes)
 {
     while (bytes--) {
         p[bytes] = (unsigned char)v;
@@ -55,14 +57,14 @@ static inline void qu_put(unsigned char *p, uint32_t v, int bytes)
 }
 
 /* The records between the head and the total length; -1 if malformed */
-static inline int qu_open(const void *blob, size_t n, const char *magic, size_t max,
-                          struct qu_span *out)
+static inline int qu_i_open(const void *blob, size_t n, const char *magic, size_t max,
+                            struct qu_span *out)
 {
     const unsigned char *p = blob;
     size_t total, i;
     if (!p || n < QU_HEAD || memcmp(p, magic, 4))
         return -1;
-    total = qu_get(p + 4, 4);
+    total = qu_i_get(p + 4, 4);
     if (total < QU_HEAD || total > n || total > max)
         return -1;
     for (i = total; i < n; i++)
@@ -73,7 +75,7 @@ static inline int qu_open(const void *blob, size_t n, const char *magic, size_t 
     return 0;
 }
 
-static inline int qu_read_records(struct qu_span s, int with_id, struct qu_records *out)
+static inline int qu_i_read_records(struct qu_span s, int with_id, struct qu_records *out)
 {
     const size_t head = with_id ? QU_SIG_RECORD : QU_KEY_RECORD;
     int i;
@@ -83,9 +85,9 @@ static inline int qu_read_records(struct qu_span s, int with_id, struct qu_recor
         size_t len;
         if (out->n == QU_RECORDS_MAX || s.n < head)
             return -1;
-        r->kind = qu_get(s.p, 2);
+        r->kind = qu_i_get(s.p, 2);
         r->id = with_id ? s.p + 2 : NULL;
-        len = qu_get(s.p + head - 4, 4);
+        len = qu_i_get(s.p + head - 4, 4);
         if (!len || len > s.n - head)
             return -1;
         r->data.p = s.p + head;
@@ -102,28 +104,32 @@ static inline int qu_read_records(struct qu_span s, int with_id, struct qu_recor
     return out->n ? 0 : -1;
 }
 
-static inline int qu_read_signature(const void *sig, size_t n, struct qu_records *out)
+/* sign.c: is this text a secret key, as far as can be told without its pass phrase? 0 or
+ * QU_SIGN_... */
+int qu_i_key_shape(const char *secret, size_t n);
+
+static inline int qu_i_read_signature(const void *sig, size_t n, struct qu_records *out)
 {
     struct qu_span s;
-    return qu_open(sig, n, "QUS1", QU_SIGNATURE_MAX, &s) ? -1 : qu_read_records(s, 1, out);
+    return qu_i_open(sig, n, "QUS1", QU_SIGNATURE_MAX, &s) ? -1 : qu_i_read_records(s, 1, out);
 }
 
-static inline int qu_read_keys(const void *keys, size_t n, struct qu_keys *out)
+static inline int qu_i_read_keys(const void *keys, size_t n, struct qu_keys *out)
 {
     struct qu_span s;
     out->n = 0;
-    if (qu_open(keys, n, "QUK1", QU_KEYS_MAX, &s))
+    if (qu_i_open(keys, n, "QUK1", QU_KEYS_MAX, &s))
         return -1;
     while (s.n) {
         size_t len;
         if (out->n == 2 || s.n < 4)
             return -1;
-        len = qu_get(s.p, 4);
+        len = qu_i_get(s.p, 4);
         if (len > s.n - 4)
             return -1;
         out->body[out->n].p = s.p + 4;
         out->body[out->n].n = len;
-        if (qu_read_records(out->body[out->n], 0, &out->key[out->n]))
+        if (qu_i_read_records(out->body[out->n], 0, &out->key[out->n]))
             return -1;
         out->n++;
         s.p += 4 + len;
@@ -143,10 +149,10 @@ struct qu_kind {
     int (*check)(const unsigned char *pub, const void *content, size_t n,
                  const unsigned char sha256[32], const unsigned char *sig, size_t sig_n);
 };
-const struct qu_kind *qu_kind_of(unsigned kind); /* NULL: not known here */
-int qu_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES]);
+const struct qu_kind *qu_i_kind_of(unsigned kind); /* NULL: not known here */
+int qu_i_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES]);
 /* As qu_check, with the kinds (bits) that are required */
-int qu_check_kinds(unsigned required, const void *content, size_t content_n, const void *sig,
-                   size_t sig_n, const void *keys, size_t keys_n, int *which);
+int qu_i_check_kinds(unsigned required, const void *content, size_t content_n, const void *sig,
+                     size_t sig_n, const void *keys, size_t keys_n, int *which);
 
 #endif

@@ -1,11 +1,15 @@
-/* qu_mbedtls_config.h - only what is used of mbedTLS: checking; QU_WITH_SIGN: making keys and signing;
- * QU_WITH_FETCH: a TLS client.
+/* qu_mbedtls_config.h - only what is used of mbedTLS: checking; QU_WITH_SIGN: making keys and
+ * signing; QU_WITH_FETCH: a TLS client.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
 #ifndef QU_MBEDTLS_CONFIG_H
 #define QU_MBEDTLS_CONFIG_H
+
+#if defined MBEDTLS_USER_CONFIG_FILE || defined MBEDTLS_PSA_CRYPTO_USER_CONFIG_FILE
+#error "An mbedTLS setting of the project around it would change the mbedTLS in here"
+#endif
 
 #include "qu_mbedtls_names.h" /* cmake/names.cmake writes it */
 #ifdef QU_FETCH_OWN_CRT_PARSE /* two files only, without certificate checks: see fetch.c */
@@ -14,6 +18,24 @@
 #endif
 
 #define MBEDTLS_SHA256_C
+/* What the processor can do itself; the library asks it first. (On a Mac all of them can.) */
+#if defined __GNUC__ && defined __aarch64__ && defined __ARM_NEON && \
+    (defined __linux__ || defined __APPLE__)
+#ifdef __APPLE__
+#define MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_ONLY
+#else
+#define MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT
+#endif
+#define MBEDTLS_HAVE_ASM
+#if defined QU_WITH_SIGN || defined QU_WITH_FETCH
+#define MBEDTLS_AESCE_C
+#endif
+#elif defined __GNUC__ && defined __x86_64__
+#define MBEDTLS_HAVE_ASM
+#if defined QU_WITH_SIGN || defined QU_WITH_FETCH
+#define MBEDTLS_AESNI_C
+#endif
+#endif
 #define MBEDTLS_BIGNUM_C
 #define MBEDTLS_ECP_C
 #define MBEDTLS_ECP_DP_SECP256R1_ENABLED
@@ -25,8 +47,8 @@
 #define MBEDTLS_PLATFORM_C
 #define MBEDTLS_PLATFORM_MEMORY
 #include "crypto_small.h"
-#define MBEDTLS_PLATFORM_CALLOC_MACRO qu_calloc
-#define MBEDTLS_PLATFORM_FREE_MACRO qu_free
+#define MBEDTLS_PLATFORM_CALLOC_MACRO qu_i_calloc
+#define MBEDTLS_PLATFORM_FREE_MACRO qu_i_free
 
 #ifdef QU_WITH_SIGN
 #define MBEDTLS_MD_C

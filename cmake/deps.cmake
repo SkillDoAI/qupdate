@@ -1,8 +1,12 @@
 # mbedTLS and mldsa-native: from a folder of yours (QU_MBEDTLS_DIR, QU_MLDSA_DIR), or downloaded.
 # Both are pinned by hash, and neither is built by its own CMake files.
 include(FetchContent)
-set(QU_MBEDTLS_DIR "" CACHE PATH "An unpacked mbedTLS 3.6 (include/ and library/)")
-set(QU_MLDSA_DIR "" CACHE PATH "An unpacked mldsa-native (mldsa/)")
+if(NOT DEFINED QU_MBEDTLS_DIR)
+    set(QU_MBEDTLS_DIR "" CACHE PATH "An unpacked mbedTLS 3.6 (include/ and library/)")
+endif()
+if(NOT DEFINED QU_MLDSA_DIR)
+    set(QU_MLDSA_DIR "" CACHE PATH "An unpacked mldsa-native (mldsa/)")
+endif()
 
 function(qu_source out dir name url hash)
     if(NOT dir)

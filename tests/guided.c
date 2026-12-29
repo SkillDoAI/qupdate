@@ -14,12 +14,12 @@
 int LLVMFuzzerInitialize(int *argc, char ***argv);
 int LLVMFuzzerTestOneInput(const uint8_t *in, size_t n);
 
-#define MUST(x) \
-    do { \
-        if (!(x)) { \
+#define MUST(x)                                  \
+    do {                                         \
+        if (!(x)) {                              \
             fprintf(stderr, "FAILED: %s\n", #x); \
-            abort(); \
-        } \
+            abort();                             \
+        }                                        \
     } while (0)
 
 struct file {
@@ -39,6 +39,7 @@ static void load(const char *name, struct file *f)
     h = fopen(path, "rb");
     MUST(h);
     f->n = fread(f->b, 1, sizeof f->b - 1, h);
+    MUST(!ferror(h));
     fclose(h);
 }
 
@@ -82,6 +83,28 @@ static void chunk(const uint8_t *in, size_t n)
     }
 }
 
+/* An address a name leads to: what may be connected to is never this machine's or a private one */
+static void address(const uint8_t *in, size_t n)
+{
+    struct sockaddr_storage ss = {0};
+    struct sockaddr_in v4 = {.sin_family = AF_INET};
+    struct sockaddr_in6 v6 = {.sin6_family = AF_INET6};
+    uint32_t inner;
+    if (n == 4) {
+        memcpy(&v4.sin_addr, in, 4);
+        memcpy(&ss, &v4, sizeof v4);
+        if (fetch_addr_ok((struct sockaddr *)&ss))
+            MUST(in[0] && in[0] != 10 && in[0] != 127 && in[0] < 224 &&
+                 (in[0] != 192 || in[1] != 168) && (in[0] != 172 || in[1] >> 4 != 1));
+    } else if (n == 16) {
+        memcpy(&v6.sin6_addr, in, 16);
+        memcpy(&ss, &v6, sizeof v6);
+        if (fetch_addr_ok((struct sockaddr *)&ss))
+            MUST((in[0] >> 5 == 1 || fetch_v6_inner(in, &inner)) &&
+                 (!fetch_v6_inner(in, &inner) || fetch_v4_ok(inner)));
+    }
+}
+
 static void url(const uint8_t *in, size_t n)
 {
     static struct fetch_url base, u;
@@ -115,23 +138,27 @@ int LLVMFuzzerTestOneInput(const uint8_t *in, size_t n)
             MUST(n > (size_t)text_n && !memcmp(in, text, (size_t)text_n) && w >= 0);
         break;
     case 's': /* a signature: may be good for the lines, never for anything else */
-        if (qu_check(text, (size_t)text_n, in, n, keys.b, keys.n, &w)) {}
+        if (qu_check(text, (size_t)text_n, in, n, keys.b, keys.n, &w)) {
+        }
         MUST(qu_check("else", 4, in, n, keys.b, keys.n, &w) != QU_GOOD && w == -1);
         break;
     case 'k': /* trusted keys */
-        if (qu_keys_ids(in, n, ids)) {}
+        if (qu_keys_ids(in, n, ids)) {
+        }
         MUST(qu_check("else", 4, sig.b + text_n, sig.n - (size_t)text_n, in, n, &w) != QU_GOOD);
         break;
     case 'p': /* a public key file */
-        (void)qu_keys_make((const char *)in, n, (char *)pub.b, pub.n, made, &out);
+        MUST(qu_keys_make((const char *)in, n, (char *)pub.b, pub.n, made, &out) ||
+             out <= sizeof made);
         out = sizeof made;
-        (void)qu_to_sign((const char *)in, n, "ml-dsa-65", 1, text, (size_t)text_n, made, &out);
+        MUST(qu_to_sign((const char *)in, n, "ml-dsa-65", 1, text, (size_t)text_n, made, &out) ||
+             out == 64);
         break;
     case 'a': /* a public key of a key service */
         *pub_text = 0;
-        (void)qu_public_add(pub_text, "p-256", in, n);
+        MUST(qu_public_add(pub_text, "p-256", in, n) || strlen(pub_text) < sizeof pub_text);
         *pub_text = 0;
-        (void)qu_public_add(pub_text, "ml-dsa-65", in, n);
+        MUST(qu_public_add(pub_text, "ml-dsa-65", in, n) || strlen(pub_text) < sizeof pub_text);
         break;
     case 'd': /* a P-256 signature of a key service */
         out = 0;
@@ -143,10 +170,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *in, size_t n)
             MUST(qu_key_open((const char *)in, n, "wrong", 5, &k) && !k);
         }
         break;
-    case 'h': head(in, n); break;
-    case 'c': chunk(in, n); break;
-    case 'u': url(in, n); break;
-    default: break;
+    case 'h':
+        head(in, n);
+        break;
+    case 'c':
+        chunk(in, n);
+        break;
+    case 'i':
+        address(in, n);
+        break;
+    case 'u':
+        url(in, n);
+        break;
+    default:
+        break;
     }
     return 0;
 }

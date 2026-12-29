@@ -16,9 +16,9 @@ int main(void)
     static const char pass[] = "correct horse battery staple"; /* ask for it in a real program */
     static char secret[QU_KEY_FILE_MAX], pub[QU_KEY_FILE_MAX];
     static unsigned char sig[QU_SIGNATURE_MAX], keys[QU_KEYS_MAX];
-    struct qu_key *key;
+    struct qu_key *key = NULL;
     size_t sig_n = 0, keys_n = 0;
-    int e;
+    int e, good, changed;
 
     e = qu_key_new(NULL, pass, strlen(pass), secret, pub); /* once; keep `secret` in a safe place */
     if (!e)
@@ -35,9 +35,8 @@ int main(void)
     }
 
     /* The other side has only message, sig and keys */
-    printf("as it was: %s\n",
-           qu_result_text(qu_check(message, strlen(message), sig, sig_n, keys, keys_n, NULL)));
-    printf("changed:   %s\n",
-           qu_result_text(qu_check("teapot settings 1\nboil=no\n", 26, sig, sig_n, keys, keys_n, NULL)));
-    return 0;
+    good = qu_check(message, strlen(message), sig, sig_n, keys, keys_n, NULL);
+    changed = qu_check("teapot settings 1\nboil=no\n", 26, sig, sig_n, keys, keys_n, NULL);
+    printf("as it was: %s\nchanged:   %s\n", qu_result_text(good), qu_result_text(changed));
+    return good != QU_GOOD || changed != QU_BAD;
 }

@@ -1,5 +1,5 @@
-/* fuzz.c - damaged signatures, trusted keys, release files and key files by the thousand. Run it under
- * the memory checkers. Whatever comes in: "good" only for the very content that was signed.
+/* fuzz.c - damaged signatures, trusted keys, release files and key files by the thousand. Run it
+ * under the memory checkers. Whatever comes in: "good" only for the very content that was signed.
  * fuzz [ROUNDS [SEED]]
  *
  * SPDX-License-Identifier: MIT
@@ -10,7 +10,7 @@
 #include "test.h"
 
 #define PASS "a pass phrase for tests"
-#define CAP 40000
+#define CAP 80000
 
 static uint64_t state = 0x9E3779B97F4A7C15u;
 static uint32_t rnd(void)
@@ -29,14 +29,40 @@ static size_t damage(unsigned char *b, size_t n)
         /* most of a signature is numbers: aim at the lengths and kinds more often */
         const size_t head = n > 40 ? rnd() % 40 : at;
         switch (rnd() % 8) {
-        case 0: if (n) b[at] = (unsigned char)rnd(); break;
-        case 1: if (n) b[head] ^= (unsigned char)(1u << rnd() % 8); break;
-        case 2: if (n) b[head] = (unsigned char)(rnd() % 3 ? 0xff : 0); break;
-        case 3: n = n ? rnd() % n : 0; break;
-        case 4: if (n > len + at) { memmove(b + at, b + at + len, n - at - len); n -= len; } break;
-        case 5: if (n + len < CAP && at + len < n) { memmove(b + at + len, b + at, n - at); n += len; } break;
-        case 6: if (n > 8) qu_put(b + 4, (uint32_t)n, 4); break;
-        default: if (n > at + 4) qu_put(b + at, rnd() % 4000, 4);
+        case 0:
+            if (n)
+                b[at] = (unsigned char)rnd();
+            break;
+        case 1:
+            if (n)
+                b[head] ^= (unsigned char)(1u << rnd() % 8);
+            break;
+        case 2:
+            if (n)
+                b[head] = (unsigned char)(rnd() % 3 ? 0xff : 0);
+            break;
+        case 3:
+            n = n ? rnd() % n : 0;
+            break;
+        case 4:
+            if (n > len + at) {
+                memmove(b + at, b + at + len, n - at - len);
+                n -= len;
+            }
+            break;
+        case 5:
+            if (n + len < CAP && at + len < n) {
+                memmove(b + at + len, b + at, n - at);
+                n += len;
+            }
+            break;
+        case 6:
+            if (n > 8)
+                qu_i_put(b + 4, (uint32_t)n, 4);
+            break;
+        default:
+            if (n > at + 4)
+                qu_i_put(b + at, rnd() % 4000, 4);
         }
     }
     return n;
@@ -75,7 +101,7 @@ int main(int argc, char **argv)
             memcpy(b, file, file_n);
             n = damage(b, file_n);
             e = exact(b, n);
-            r = (struct qu_release) {"app", "1.0", "linux", 0, {0}};
+            r = (struct qu_release){"app", "1.0", "linux", 0, {0}};
             if (qu_release_check(e, n, keys, keys_n, &r, &w) == QU_GOOD) {
                 good++;
                 CHECK(n > (size_t)text_n && !memcmp(e, text, (size_t)text_n) && r.size == 5);
@@ -93,7 +119,8 @@ int main(int argc, char **argv)
             e = exact(b, n);
             good += qu_check(text, (size_t)text_n, sig, sig_n, e, n, &w) == QU_GOOD;
             CHECK(qu_check("another", 7, sig, sig_n, e, n, &w) != QU_GOOD);
-            if (qu_keys_ids(e, n, ids)) {}
+            if (qu_keys_ids(e, n, ids)) {
+            }
         } else {
             size_t out;
             static unsigned char made[QU_KEYS_MAX];
@@ -101,9 +128,11 @@ int main(int argc, char **argv)
             memcpy(b, pub[0], n);
             n = damage(b, n);
             e = exact(b, n);
-            (void)qu_keys_make((char *)e, n, pub[1], strlen(pub[1]), made, &out);
+            CHECK(qu_keys_make((char *)e, n, pub[1], strlen(pub[1]), made, &out) ||
+                  out <= sizeof made);
             out = sizeof made;
-            (void)qu_to_sign((char *)e, n, "ml-dsa-65", 1, text, (size_t)text_n, made, &out);
+            CHECK(qu_to_sign((char *)e, n, "ml-dsa-65", 1, text, (size_t)text_n, made, &out) ||
+                  out == 64);
         }
         free(e);
     }

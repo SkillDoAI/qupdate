@@ -19,7 +19,7 @@ trusted key's own bytes.
 | Bytes | |
 |---|---|
 | 4 | `QUS1` |
-| `u32` | length of all of it, these 8 bytes included; at most 24,576 |
+| `u32` | length of all of it, these 8 bytes included; at most 65,536 |
 | | 1 to 16 records |
 
 Each record:
@@ -31,7 +31,8 @@ Each record:
 | `u32` | length of the signature, not 0 |
 | | the signature |
 
-No two records have the same kind and part id. After the stated length only zero bytes may follow.
+No two records have the same kind and part id. After the stated length only zero bytes may follow. A file with a
+signature or a release is at most 66,560 bytes long, these zeros included; in memory there may be any number.
 Records of an unknown kind or key are passed over: this is how a release carries signatures by an old and a
 new key, or of an old and a new kind.
 
@@ -43,6 +44,7 @@ new key, or of an old and a new kind.
 | `u32` | length of all of it, at most 16,384 |
 | | 1 or 2 keys: first the one in use, then the next one |
 
+After the stated length only zero bytes may follow, here too.
 Each key is a `u32` length and a body of 1 to 16 records, `u16` kind, `u32` length, public part, with the kinds
 going up. A **key id** is SHA-256 over the body.
 
@@ -54,15 +56,18 @@ should give it a first line that says what it is.
 
 In this order:
 
-1. The trusted keys are malformed, or no key has every required kind: *cannot check*.
+1. The trusted keys are malformed: *cannot check*. (In a release file that lacks its six lines: *bad*, before
+   anything else.)
 2. The content is over 65,536 bytes, or the signature is malformed: *bad*.
-3. For each trusted key with every required kind: if the signature has a record for none of its required
+3. No trusted key has every required kind: *cannot check*.
+4. For each trusted key with every required kind: if the signature has a record for none of its required
    parts, it is *unknown* to that key; for some but not all, *cannot check*; if one doesn't fit, *bad*;
    otherwise *good*.
-4. *Good* by either key is good; by both, it counts as signed by the next one. Otherwise *bad* counts before *cannot check*, and that before *unknown key*.
-5. *Unknown key* becomes *cannot check* if a required kind is in no record at all.
+5. *Good* by either key is good; by both, it counts as signed by the next one. Otherwise *bad* counts before *cannot check*, and that before *unknown key*.
+6. *Unknown key* becomes *cannot check* if a required kind is in no record at all.
 
-Running out of memory is *cannot check*.
+Running out of memory is *cannot check*, never *good*. With OpenSSL it can be *bad*: OpenSSL doesn't report every
+allocation of its own that fails, and then it looks like a signature that doesn't fit.
 
 ## Release file
 
@@ -99,7 +104,7 @@ A public key file holds trusted keys with one key in them. A secret key file:
 | 12 | nonce |
 | `u32` | length of the public part |
 | | the public part, as in the public key file |
-| 32 each | encrypted, for each kind in the key: the P-256 number, the ML-DSA seed |
+| 32 each | encrypted, for each kind in the key: the P-256 number, the ML-DSA seed (a later kind may have another length, always the same for that kind) |
 | 16 | tag |
 
 The encryption is AES-256-GCM. Its key is PBKDF2-HMAC-SHA256 of the pass phrase. Everything before the

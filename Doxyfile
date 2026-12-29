@@ -1,8 +1,7 @@
 # `make docs`: the public headers only. What isn't in include/ is nobody else's business and may change.
 PROJECT_NAME           = qupdate
-PROJECT_NUMBER         = 0.2.0
 PROJECT_BRIEF          = "Is this update signed by a key I trust?"
-INPUT                  = include README.md docs/SIGNING.md docs/FORMAT.md SECURITY.md THIRD-PARTY.md
+INPUT                  = include README.md docs/SIGNING.md docs/FORMAT.md docs/COMPATIBILITY.md docs/TUF.md SECURITY.md THIRD-PARTY.md
 USE_MDFILE_AS_MAINPAGE = README.md
 OPTIMIZE_OUTPUT_FOR_C  = YES
 JAVADOC_AUTOBRIEF      = YES
@@ -10,9 +9,11 @@ TYPEDEF_HIDES_STRUCT   = YES
 MACRO_EXPANSION        = NO
 SORT_MEMBER_DOCS       = NO
 GENERATE_LATEX         = NO
+HAVE_DOT               = NO
 HTML_COLORSTYLE        = TOGGLE
 QUIET                  = YES
 # Something public without a description stops the build
 EXTRACT_ALL            = NO
 WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_UNDOC_ENUM_VAL = YES
 WARN_AS_ERROR          = FAIL_ON_WARNINGS

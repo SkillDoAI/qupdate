@@ -2,14 +2,17 @@
 
 ## Keys
 
-`qupdate newkey NAME` makes `NAME.key`, encrypted with a pass phrase of at least 20 characters, and
-`NAME.pub`. If somebody copies the file, that phrase is all that stands between them and your releases: let a
+`qupdate newkey NAME` makes `NAME.key`, encrypted with a pass phrase of at least 20 bytes, 6 of them
+different, and `NAME.pub`. (A letter of plain English is one byte; others are two or more.) If somebody copies the file, that phrase is all that stands between them and your releases: let a
 program make it up (`openssl rand -base64 24`).
 On Windows the file is open to whoever may read the folder; keep it in one of your own. A key has one part for each kind of signature; you handle it as one thing.
 
 Make two before your first release: the key in use and the next one. Keep both key files and their pass
 phrases apart from each other, more than one copy of each, and the next key somewhere you don't work with
 every day. `qupdate checkkey NAME.key NAME.pub` tells whether a copy is whole.
+
+When `newkey` says it is done, both files are on the disk, as far as the system can tell. A power cut before that may
+leave a part of them: `checkkey` before you use a key, and before you delete another copy.
 
 If you lose both keys, programs in the field can't be updated any more. If somebody else has one, they can
 sign anything until your programs stop trusting it.
@@ -28,12 +31,20 @@ qupdate verify --pub teapot-1.pub --release teapot 1.4 linux-x64 teapot-1.4-linu
 
 Without a terminal, the pass phrase comes from a file (`--pass-file`), a variable (`--pass-env NAME`) or the
 variable `QU_PASSPHRASE`; never from the command line, which other users of the machine can see. Give
-`--pass-file` or `--pass-env` right after the `--key` it is for.
+`--pass-file` or `--pass-env` right after the `--key` it is for. A line end after it doesn't count. (A program that calls
+`qu_key_new` itself gets no such help: there every byte counts, and a key made with a line end in its pass
+phrase opens only that way.)
+
+One case to know: development versions of `qupdate` up to 28 December 2026 took a line end in a variable as part
+of the pass phrase. A key made that way now says "wrong pass phrase". Make a new key, or open the old one with
+`qu_key_open`, which takes the pass phrase as it is.
 
 The file's name isn't part of what is signed. So `--release` takes one file, and you should never sign two
 different files as the same product, version and platform: whoever serves them could swap them.
 
-`verify` wants every kind of signature the key has. The exit code is 0 only if all files are good.
+`verify` wants every kind of signature the key has. A program wants the kinds it was built to require, both unless
+you chose otherwise: a key with one kind only is good for `verify` and refused by such a program. `verify` prints a note
+then. The exit code is 0 only if all files are good.
 
 ## In a release job
 
@@ -86,7 +97,7 @@ jobs:
           mkdir qu && tar -xzf qu.tar.gz -C qu --strip-components=1
           cmake -S qu -B qu/build -DQU_BUILD_TESTS=OFF && cmake --build qu/build -j4
         env:
-          QU_URL: https://github.com/SkillDoAI/qupdate/archive/refs/tags/v0.2.0.tar.gz
+          QU_URL: https://github.com/SkillDoAI/qupdate/archive/refs/tags/v0.1.0.tar.gz
           QU_SHA256: "..."
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -147,6 +158,10 @@ qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f p-256=p256.s
 
 `attach` checks each signature first and writes nothing if one doesn't fit.
 
+`tosign` locks FILE, so that two runs on it wait for each other, and does nothing where that can't be had (some network
+disks). If it fails or is stopped, some of its files may be missing, but those of this key's kinds that are there are of one
+run. Go on only if its exit code is 0.
+
 `tosign` writes two files for each kind; sign one or the other:
 
 | | `.digest` | `.message` |
@@ -178,7 +193,8 @@ If a key leaks, act at once. Whoever has it can sign a release for every program
 trusted keys of their own in it, until that program has taken a release that no longer trusts it:
 
 - **A leaks:** replace it as above, today.
-- **B leaks:** make another key, B2. The new release trusts A and B2, and is signed with A.
+- **B leaks:** make another key, B2. The new release trusts A and B2, and is signed with A. (Not if your program reads
+  its trusted keys from a signed file: see the end of the next section.)
 
 ### Trusted keys from a signed file
 
@@ -208,13 +224,16 @@ with C. Whoever has B can do the same, so it is a race; keep B where it can't le
 Some day a new version of this library will know and require a kind that today's doesn't. Programs with
 today's library must still be able to take the release that brings it:
 
-1. Make a key with the new version of `qupdate`; it has parts of the old and the new kinds.
-2. Follow "Replacing a key" with it: a release signed by a key the old programs trust brings the new library
-   and the new trusted keys.
-3. Go on signing with every kind, and with a key they trust, for as long as programs with the old library
-   are around. The old library
-   checks the kinds it knows and passes over the others. The new one wants the new kind and never takes the
-   old one alone, so an attacker who can break the old kind gains nothing there.
+Say programs trust A and B, both of the old kinds.
+
+1. Make C with the new version of `qupdate`, with parts of the old and the new kinds
+   (`newkey C --only p-256+ml-dsa-65+...`).
+2. The release that brings the new library trusts B and C, and is signed with B: the old programs take it.
+3. **Sign every release after it with both B and C**, not with B alone as in "Replacing a key": the new library wants
+   the new kind, which only C has, and answers *cannot check* to B alone. The old one takes B and passes over the rest.
+4. Leave B out when no program with the old library is left.
+
+The new library never takes the old kind alone, so an attacker who can break the old kind gains nothing there.
 
 To add a signature to a release that has one, use `sign --add`. The first one isn't touched. The program
 of either version can do it. Without `--release` it also needs `--pub` with the first signer's public key, to

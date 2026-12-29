@@ -40,7 +40,7 @@ static int check_p256(const unsigned char *pub, const void *content, size_t n,
 {
     (void)content;
     (void)n;
-    return qu_c_p256(pub, sha256, sig, sig_n);
+    return qu_i_p256(pub, sha256, sig, sig_n);
 }
 #endif
 #if KNOWN & QU_BIT_MLDSA65
@@ -49,7 +49,7 @@ static int check_mldsa65(const unsigned char *pub, const void *content, size_t n
 {
     (void)sha256;
     (void)sig_n;
-    return qu_c_mldsa65(pub, content, n, sig);
+    return qu_i_mldsa65(pub, content, n, sig);
 }
 #endif
 #ifdef QU_TEST_KIND
@@ -62,7 +62,7 @@ static int check_test(const unsigned char *pub, const void *content, size_t n,
     (void)n;
     memcpy(both, pub, 32);
     memcpy(both + 32, sha256, 32);
-    return qu_c_sha256(both, 64, want) ? -1 : !memcmp(sig, want, sig_n);
+    return qu_i_sha256(both, 64, want) ? -1 : !memcmp(sig, want, sig_n);
 }
 #endif
 
@@ -81,7 +81,7 @@ static const struct qu_kind KINDS[] = {
 };
 #define KINDS_N (sizeof KINDS / sizeof *KINDS)
 
-const struct qu_kind *qu_kind_of(unsigned kind)
+const struct qu_kind *qu_i_kind_of(unsigned kind)
 {
     size_t i;
     for (i = 0; i < KINDS_N; i++)
@@ -93,13 +93,28 @@ const struct qu_kind *qu_kind_of(unsigned kind)
 const char *qu_result_text(int result)
 {
     switch (result) {
-    case QU_GOOD: return "good";
-    case QU_BAD: return "the signature is damaged or doesn't fit";
-    case QU_UNKNOWN_KEY: return "not signed by a trusted key";
-    case QU_CANNOT_CHECK: return "the signature can't be checked here";
-    case QU_OTHER_RELEASE: return "signed for another release";
-    default: return "unknown result";
+    case QU_GOOD:
+        return "good";
+    case QU_BAD:
+        return "damaged, or not what was signed";
+    case QU_UNKNOWN_KEY:
+        return "not signed by a trusted key";
+    case QU_CANNOT_CHECK:
+        return "the signature can't be checked here";
+    case QU_OTHER_RELEASE:
+        return "signed for another release";
+    case QU_CANNOT_READ:
+        return "a file can't be read";
+    case QU_TOO_LARGE:
+        return "too large";
+    default:
+        return "unknown result";
     }
+}
+
+const char *qu_version(void)
+{
+    return QU_VERSION;
 }
 
 const char *qu_required(void)
@@ -107,14 +122,14 @@ const char *qu_required(void)
     return REQUIRED_TEXT;
 }
 
-int qu_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES])
+int qu_i_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES])
 {
     unsigned char text[2 + QU_MLDSA65_PUB], h[32];
     if (pub.n > sizeof text - 2)
         return -1;
-    qu_put(text, kind, 2);
+    qu_i_put(text, kind, 2);
     memcpy(text + 2, pub.p, pub.n);
-    if (qu_c_sha256(text, 2 + pub.n, h))
+    if (qu_i_sha256(text, 2 + pub.n, h))
         return -1;
     memcpy(id, h, QU_ID_BYTES);
     return 0;
@@ -159,7 +174,7 @@ static int check_key(const struct qu_records *key, unsigned required, const void
         if (!(KINDS[i].bit & required))
             continue;
         part[i] = find(key, KINDS[i].kind, NULL);
-        if (qu_part_id(KINDS[i].kind, part[i]->data, id))
+        if (!part[i] || qu_i_part_id(KINDS[i].kind, part[i]->data, id))
             return QU_CANNOT_CHECK;
         got[i] = find(sig, KINDS[i].kind, id);
         if (got[i])
@@ -184,8 +199,8 @@ static int check_key(const struct qu_records *key, unsigned required, const void
     return QU_GOOD;
 }
 
-int qu_check_kinds(unsigned required, const void *content, size_t content_n, const void *sig,
-                   size_t sig_n, const void *keys, size_t keys_n, int *which)
+int qu_i_check_kinds(unsigned required, const void *content, size_t content_n, const void *sig,
+                     size_t sig_n, const void *keys, size_t keys_n, int *which)
 {
     /* With two keys the answer that says most counts */
     static const int weight[] = {4, 3, 1, 2};
@@ -196,11 +211,11 @@ int qu_check_kinds(unsigned required, const void *content, size_t content_n, con
     int j, best = QU_UNKNOWN_KEY, usable = 0;
     if (which)
         *which = -1;
-    if (!required || qu_read_keys(keys, keys_n, &k))
+    if (!required || qu_i_read_keys(keys, keys_n, &k))
         return QU_CANNOT_CHECK;
-    if (!content || content_n > QU_CONTENT_MAX || qu_read_signature(sig, sig_n, &s))
+    if (!content || content_n > QU_CONTENT_MAX || qu_i_read_signature(sig, sig_n, &s))
         return QU_BAD;
-    if (qu_c_sha256(content, content_n, sha256))
+    if (qu_i_sha256(content, content_n, sha256))
         return QU_CANNOT_CHECK;
     for (j = 0; j < k.n; j++) {
         int r;
@@ -225,7 +240,7 @@ int qu_check_kinds(unsigned required, const void *content, size_t content_n, con
 int qu_check(const void *content, size_t content_n, const void *sig, size_t sig_n, const void *keys,
              size_t keys_n, int *which)
 {
-    return qu_check_kinds(REQUIRED, content, content_n, sig, sig_n, keys, keys_n, which);
+    return qu_i_check_kinds(REQUIRED, content, content_n, sig, sig_n, keys, keys_n, which);
 }
 
 int qu_keys_ids(const void *keys, size_t keys_n, unsigned char ids[2][QU_KEY_ID_BYTES])
@@ -234,10 +249,10 @@ int qu_keys_ids(const void *keys, size_t keys_n, unsigned char ids[2][QU_KEY_ID_
     unsigned char h[32];
     int j, usable = 0;
     memset(ids, 0, 2 * QU_KEY_ID_BYTES);
-    if (qu_read_keys(keys, keys_n, &k))
+    if (qu_i_read_keys(keys, keys_n, &k))
         return -1;
     for (j = 0; j < k.n; j++) {
-        if (qu_c_sha256(k.body[j].p, k.body[j].n, h))
+        if (qu_i_sha256(k.body[j].p, k.body[j].n, h))
             return -1;
         memcpy(ids[j], h, QU_KEY_ID_BYTES);
         usable = is_whole(&k.key[j], REQUIRED); /* the last one is what brings the one after it */
@@ -279,12 +294,13 @@ static int is_field(const char *s)
 
 int qu_release_text(const struct qu_release *r, char *out, size_t cap)
 {
-    char hex[65];
+    static const char digits[] = "0123456789abcdef";
+    char hex[65] = "";
     int i, n;
     if (!is_field(r->product) || !is_field(r->version) || !is_field(r->platform) || !r->size)
         return -1;
-    for (i = 0; i < 32; i++)
-        snprintf(hex + 2 * i, 3, "%02x", r->sha256[i]);
+    for (i = 0; i < 64; i++)
+        hex[i] = digits[r->sha256[i / 2] >> (i % 2 ? 0 : 4) & 15];
     n = snprintf(out, cap,
                  "signed-release 1\nproduct %s\nversion %s\nplatform %s\nsize %llu\nsha256 %s\n",
                  r->product, r->version, r->platform, (unsigned long long)r->size, hex);
@@ -304,9 +320,10 @@ static int read_size_and_hash(const char *s, const char *end, struct qu_release 
         return -1;
     r->size = 0;
     for (s += 5; s < end && *s >= '0' && *s <= '9'; s++) {
-        if (r->size > (UINT64_MAX - 9) / 10)
+        const unsigned d = (unsigned)(*s - '0');
+        if (r->size > (UINT64_MAX - d) / 10)
             return -1;
-        r->size = r->size * 10 + (uint64_t)(*s - '0');
+        r->size = r->size * 10 + d;
     }
     if (end - s != 1 + 7 + 64 + 1 || memcmp(s, "\nsha256 ", 8))
         return -1;
@@ -329,6 +346,9 @@ int qu_release_check(const void *file, size_t file_n, const void *keys, size_t k
     int lines = 0, result, w = -1;
     if (which)
         *which = -1;
+    /* Nothing of an earlier release may be left when this one is refused */
+    r->size = 0;
+    memset(r->sha256, 0, sizeof r->sha256);
     if (!text)
         return QU_BAD;
     for (; n < file_n && n < QU_RELEASE_TEXT_MAX && lines < RELEASE_LINES; n++)
@@ -340,10 +360,9 @@ int qu_release_check(const void *file, size_t file_n, const void *keys, size_t k
     result = qu_check(text, n, text + n, file_n - n, keys, keys_n, &w);
     if (result != QU_GOOD)
         return result;
-    if (read_size_and_hash(text + at[4], text + n, &got))
-        return QU_BAD;
     /* What was asked for is written out and compared, not picked out of the file */
-    if (qu_release_text(&got, want, sizeof want) != (int)n || memcmp(want, text, n))
+    if (read_size_and_hash(text + at[4], text + n, &got) ||
+        qu_release_text(&got, want, sizeof want) != (int)n || memcmp(want, text, n))
         return QU_OTHER_RELEASE;
     *r = got;
     if (which)
@@ -351,8 +370,33 @@ int qu_release_check(const void *file, size_t file_n, const void *keys, size_t k
     return QU_GOOD;
 }
 
-int qu_release_matches(const struct qu_release *r, const void *data, size_t n)
+/* 1 yes, 0 no, -1 it can't be found out */
+static int matches(const struct qu_release *r, const void *data, size_t n)
 {
     unsigned char h[32];
-    return data && n == r->size && !qu_c_sha256(data, n, h) && !memcmp(h, r->sha256, 32);
+    if (!data || n != r->size)
+        return 0;
+    return qu_i_sha256(data, n, h) ? -1 : !memcmp(h, r->sha256, 32);
+}
+
+int qu_release_matches(const struct qu_release *r, const void *data, size_t n)
+{
+    return matches(r, data, n) == 1;
+}
+
+int qu_release_check_data(const void *file, size_t file_n, const void *keys, size_t keys_n,
+                          struct qu_release *r, const void *data, size_t n, int *which)
+{
+    const int result = qu_release_check(file, file_n, keys, keys_n, r, which);
+    int same;
+    if (result != QU_GOOD)
+        return result;
+    same = matches(r, data, n);
+    if (same == 1)
+        return QU_GOOD;
+    r->size = 0;
+    memset(r->sha256, 0, sizeof r->sha256);
+    if (which)
+        *which = -1;
+    return same ? QU_CANNOT_CHECK : QU_BAD;
 }

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.18...4.1)
-project(qupdate VERSION 0.2.0 LANGUAGES C)
+file(STRINGS include/qupdate.h version REGEX "^#define QU_VERSION \"")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" version "${version}")
+project(qupdate VERSION ${version} LANGUAGES C)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS include/qupdate.h)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(QU_MAIN ON)
@@ -12,10 +15,16 @@ endif()
 
 # Not the parent project's include folders: an mbedTLS of its own must not get in before ours
 set_property(DIRECTORY PROPERTY INCLUDE_DIRECTORIES)
+set(CMAKE_UNITY_BUILD OFF) # files here, and mbedTLS's, have static names in common
 
-set(QU_REQUIRE "p-256+ml-dsa-65" CACHE STRING
-    "What a signature must have: p-256+ml-dsa-65, ml-dsa-65 or p-256")
-set(QU_CRYPTO "small" CACHE STRING "small (mbedTLS and mldsa-native) or openssl")
+# (Before CMake 3.21 set(CACHE) would undo what the parent project has set)
+if(NOT DEFINED QU_REQUIRE)
+    set(QU_REQUIRE "p-256+ml-dsa-65" CACHE STRING
+        "What a signature must have: p-256+ml-dsa-65, ml-dsa-65 or p-256")
+endif()
+if(NOT DEFINED QU_CRYPTO)
+    set(QU_CRYPTO "small" CACHE STRING "small (mbedTLS and mldsa-native) or openssl")
+endif()
 option(QU_BUILD_TOOL "The qupdate program, and the signing library" ${QU_MAIN})
 option(QU_BUILD_FETCH "The download library and the qupdate-fetch program" OFF)
 option(QU_BUILD_TESTS "Tests" ${QU_MAIN})
@@ -37,6 +46,9 @@ endif()
 if(NOT QU_CRYPTO MATCHES "^(small|openssl)$")
     message(FATAL_ERROR "QU_CRYPTO: small or openssl, not ${QU_CRYPTO}")
 endif()
+if(NOT QU_MAIN AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "qupdate: no CMAKE_BUILD_TYPE: not optimised, several times slower than Release")
+endif()
 message(STATUS "qupdate: requires ${QU_REQUIRE}, checks with ${QU_CRYPTO}")
 if(QU_BUILD_FETCH AND QU_FETCH_NO_CERTIFICATE_CHECK)
     message(WARNING "QU_FETCH_NO_CERTIFICATE_CHECK is on: downloads accept any server")
@@ -47,9 +59,21 @@ if(QU_BUILD_FUZZ)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+option(QU_WERROR "Warnings in our own files are errors" OFF)
+option(QU_HARDEN "The compiler's protections against memory errors, as OpenSSF recommends" ${QU_MAIN})
 set(warnings)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    set(warnings -Wall -Wextra)
+    set(warnings -Wall -Wextra -Wformat=2 -Wimplicit-fallthrough -Wundef -Wstrict-prototypes -Wvla -Wpointer-arith)
+    if(QU_WERROR)
+        list(APPEND warnings -Werror)
+    endif()
+    set(strict ${warnings} -Wconversion -Wsign-conversion -Wshadow)
+elseif(MSVC AND QU_WERROR)
+    set(warnings /WX)
+    set(strict /WX)
+endif()
+if(QU_HARDEN)
+    include(cmake/harden.cmake)
 endif()
 
 # ---- the crypto libraries, as far as they are needed
@@ -59,11 +83,19 @@ if(QU_CRYPTO STREQUAL "small" OR QU_BUILD_TOOL OR QU_BUILD_FETCH)
     if(NOT mbedtls_c)
         message(FATAL_ERROR "No mbedTLS in ${QU_MBEDTLS}")
     endif()
+    set(version ${QU_MBEDTLS}/include/mbedtls/build_info.h)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${version})
+    file(STRINGS ${version} version REGEX "define MBEDTLS_VERSION_STRING ")
+    if(NOT version MATCHES "\"(3\\.6\\.[0-9]+)\"")
+        message(FATAL_ERROR "${QU_MBEDTLS} is no mbedTLS 3.6: ${version}")
+    elseif(CMAKE_MATCH_1 VERSION_LESS 3.6.8)
+        message(WARNING "mbedTLS ${CMAKE_MATCH_1} is older than the one this is tested with, 3.6.8")
+    endif()
     include(cmake/names.cmake)
     qu_rename(${QU_MBEDTLS} ${CMAKE_CURRENT_BINARY_DIR}/qu_names/qu_mbedtls_names.h)
     add_library(qu_mbedtls STATIC ${mbedtls_c} src/memory.c)
-    target_include_directories(qu_mbedtls SYSTEM PUBLIC ${QU_MBEDTLS}/include)
-    target_include_directories(qu_mbedtls PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    # (Not SYSTEM: a -I in the parent project's flags would come before it)
+    target_include_directories(qu_mbedtls PUBLIC ${QU_MBEDTLS}/include $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/qu_names>)
     target_compile_definitions(qu_mbedtls PUBLIC "MBEDTLS_CONFIG_FILE=\"qu_mbedtls_config.h\""
         $<$<BOOL:${QU_BUILD_TOOL}>:QU_WITH_SIGN> $<$<BOOL:${QU_BUILD_FETCH}>:QU_WITH_FETCH>
@@ -81,7 +113,7 @@ if(QU_CRYPTO STREQUAL "small" OR QU_BUILD_TOOL OR QU_BUILD_FETCH)
 endif()
 
 # ---- checking
-add_library(qupdate STATIC src/check.c src/blob.h src/crypto.h include/qupdate.h)
+add_library(qupdate STATIC src/check.c src/release_file.c src/release_file.h src/blob.h src/crypto.h include/qupdate.h)
 add_library(qupdate::qupdate ALIAS qupdate)
 target_include_directories(qupdate
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -110,7 +142,7 @@ if(QU_CRYPTO STREQUAL "small" OR QU_BUILD_TOOL) # (keys are made and used with t
         target_sources(qupdate PRIVATE $<TARGET_OBJECTS:qu_mldsa>)
     endif()
 endif()
-target_compile_options(qupdate PRIVATE ${warnings})
+target_compile_options(qupdate PRIVATE ${strict})
 set_target_properties(qupdate PROPERTIES POSITION_INDEPENDENT_CODE ON C_STANDARD 11)
 
 # ---- signing: library and program
@@ -122,21 +154,21 @@ if(QU_BUILD_TOOL)
     endif()
     add_executable(qupdate-tool tool/main.c)
     target_link_libraries(qupdate-tool PRIVATE qupdate)
-    target_compile_options(qupdate-tool PRIVATE ${warnings})
+    target_compile_options(qupdate-tool PRIVATE ${strict})
     set_target_properties(qupdate-tool PROPERTIES C_STANDARD 11 OUTPUT_NAME qupdate)
 endif()
 
 # ---- downloading
 if(QU_BUILD_FETCH)
-    add_library(qupdate_fetch STATIC src/fetch.c src/fetch_http.h include/qupdate_fetch.h)
-    target_include_directories(qupdate_fetch PUBLIC include)
-    target_link_libraries(qupdate_fetch PRIVATE qu_mbedtls)
-    target_compile_options(qupdate_fetch PRIVATE ${warnings})
+    add_library(qupdate_fetch STATIC src/fetch.c src/fetch_release.c src/release_file.h src/fetch_http.h
+        include/qupdate_fetch.h)
+    target_link_libraries(qupdate_fetch PUBLIC qupdate PRIVATE qu_mbedtls)
+    target_compile_options(qupdate_fetch PRIVATE ${strict})
     add_executable(qupdate-fetch tool/fetch_main.c)
     target_link_libraries(qupdate-fetch PRIVATE qupdate_fetch)
     target_compile_definitions(qupdate-fetch PRIVATE
         $<$<BOOL:${QU_FETCH_NO_CERTIFICATE_CHECK}>:QU_FETCH_NO_CERTIFICATE_CHECK>)
-    target_compile_options(qupdate-fetch PRIVATE ${warnings})
+    target_compile_options(qupdate-fetch PRIVATE ${strict})
     set_target_properties(qupdate_fetch qupdate-fetch PROPERTIES C_STANDARD 11)
 endif()
 

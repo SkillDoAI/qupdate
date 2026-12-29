@@ -22,11 +22,19 @@ echo "imagine an archive" >teapot-1.4.tar.gz
 "$build/qupdate" verify --pub teapot-1.pub --release teapot 1.4 linux-x64 teapot-1.4.tar.gz
 
 check() { "$build/examples/check_release" teapot "$1" linux-x64 "$2" "$3" trusted.bin; }
+
+# 1 is "refused"; anything else would be a crash, or a mistake in this script
+refused() {
+    result=0
+    check "$@" || result=$?
+    [ $result = 1 ]
+}
+echo "something else" >bad.tar.gz
+cat teapot-1.4.tar.gz bad.tar.gz >longer.tar.gz
 echo "== on the user's machine"
 check 1.4 teapot-1.4.tar.gz teapot-1.4.tar.gz.sig
-
-echo "== and what is refused: another version, a changed archive"
-if check 1.5 teapot-1.4.tar.gz teapot-1.4.tar.gz.sig; then exit 1; fi
-echo "something else" >bad.tar.gz
-if check 1.4 bad.tar.gz teapot-1.4.tar.gz.sig; then exit 1; fi
+echo "== and what is refused: another version, a changed archive, a longer one"
+refused 1.5 teapot-1.4.tar.gz teapot-1.4.tar.gz.sig
+refused 1.4 bad.tar.gz teapot-1.4.tar.gz.sig
+refused 1.4 longer.tar.gz teapot-1.4.tar.gz.sig
 echo "== all as it should be"
