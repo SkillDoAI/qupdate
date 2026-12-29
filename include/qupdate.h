@@ -33,8 +33,8 @@ extern "C" {
 #define QU_MUST_CHECK
 #endif
 
-/** @name This header's version: these three numbers, and all else follows. What changes with which
- * number: docs/COMPATIBILITY.md
+/** @name This header's version: three numbers, and all else follows. The release job sets them, so
+ * in a clone of main they are old. What changes with which number: docs/COMPATIBILITY.md
  * @{ */
 #define QU_VERSION_MAJOR 0 /**< may break something */
 #define QU_VERSION_MINOR 1 /**< adds something; before 1.0.0 it may break something too */

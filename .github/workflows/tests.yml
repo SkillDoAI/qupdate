@@ -152,10 +152,11 @@ jobs:
       - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
         shell: bash
         if: ${{ !cancelled() }}
-  # A version in the header without a tag is published once all of the above is green; only a Mac that GitHub never
-  # had for us (cancelled, not failed) doesn't hold it up. No stored secret: the token is
-  # made for this one job, on this repository's main only. A fork's runs get a token of the fork; a pull request's, one
-  # that can only read. Never use pull_request_target or workflow_run here: they give a stranger's code more.
+  # What was merged is published once all of the above is green; only a Mac that GitHub never had for us (cancelled,
+  # not failed) doesn't hold it up. The version is written into a commit of its own that only the tag has: nothing is
+  # ever pushed to main. No stored secret: the token is made for this one job, on this repository's main only. A
+  # fork's runs get a token of the fork; a pull request's, one that can only read. Never use pull_request_target or
+  # workflow_run here: they give a stranger's code more.
   release:
     needs: [format-and-docs, linux, coverage, macos, windows]
     if: >-
@@ -170,20 +171,33 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - name: Is there something to publish?
+      - name: The next version
         id: new
         run: |
-          v=$(python3 .github/release.py version)
-          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "v$v is out already"; exit; fi
+          v=$(python3 .github/release.py stamp)
+          [ "$v" ] || { echo "nothing was merged since the last release"; exit; }
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "qupdate $v"
           make dist
           python3 .github/release.py notes "build/qupdate-$v.tar.gz" >notes.md
           [ "$MAC" = success ] || echo "::warning::published without the tests on a Mac: GitHub had none"
           cat notes.md
           echo "version=$v" >>"$GITHUB_OUTPUT"
         env: {MAC: "${{ needs.macos.result }}"}
+      - name: Does the archive build, and say that version?
+        if: steps.new.outputs.version
+        run: |
+          mkdir "$RUNNER_TEMP/x" && tar xzf "build/qupdate-$V.tar.gz" -C "$RUNNER_TEMP/x"
+          make -C "$RUNNER_TEMP/x/qupdate-$V" test TESTS="-R '^(check-small|tool|readme)$$'"
+          grep -q "^CMAKE_PROJECT_VERSION:STATIC=$V$" "$RUNNER_TEMP/x/qupdate-$V/build/CMakeCache.txt"
+        env: {V: "${{ steps.new.outputs.version }}"}
       - name: Publish
         if: steps.new.outputs.version
-        run: gh release create "v$V" "build/qupdate-$V.tar.gz" --target "$GITHUB_SHA" --title "qupdate $V" --notes-file notes.md
+        run: |
+          gh auth setup-git
+          git tag "v$V" && git push origin "refs/tags/v$V"
+          gh release create "v$V" "build/qupdate-$V.tar.gz" --verify-tag --title "qupdate $V" --notes-file notes.md ||
+              { git push origin ":refs/tags/v$V"; exit 1; } # or the next try would find nothing new
         env:
           V: ${{ steps.new.outputs.version }}
           GH_TOKEN: ${{ github.token }}

@@ -76,7 +76,7 @@ cmake_minimum_required(VERSION 3.18)
 project(teapot C)
 include(FetchContent)
 set(QU_BUILD_FETCH ON) # only for downloads, step 5
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v0.1.1)
+FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v...) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
 FetchContent_MakeAvailable(qupdate)
 add_executable(teapot teapot.c)
 target_link_libraries(teapot PRIVATE qupdate_fetch) # without downloads: qupdate::qupdate

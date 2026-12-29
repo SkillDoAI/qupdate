@@ -1,0 +1,4 @@
+# It comments and never blocks a merge: it has a limit per hour
+reviews:
+  request_changes_workflow: false
+  commit_status: false
