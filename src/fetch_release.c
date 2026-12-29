@@ -137,6 +137,11 @@ static int lock(const struct qu_fetch_options *o, const char *name)
         const int fd = open(name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0600);
         if (fd < 0 && errno == EINTR)
             continue;
+        /* Left by one that was killed before it got to the fchmod below? */
+        if (fd < 0 && errno == EACCES && !lstat(name, &there) && S_ISREG(there.st_mode) &&
+            there.st_nlink == 1 && there.st_uid == geteuid() && (there.st_mode & 0600) != 0600 &&
+            !chmod(name, 0600))
+            continue;
         if (fd < 0)
             break;
         if (flock(fd, LOCK_EX | LOCK_NB) || fstat(fd, &ours)) {

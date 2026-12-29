@@ -961,6 +961,14 @@ def update():
     r = subprocess.run(cmd, capture_output=True, umask=0o777)
     ok = r.returncode == 0 and r.stdout == archive and os.stat("new").st_mode & 0o777 == 0o600
     check("an update: with a umask that takes everything", ok, r)
+    # one left by a run that was killed before it could undo such a umask
+    os.close(os.open("new.lock", os.O_CREAT | os.O_WRONLY, 0o600))
+    os.chmod("new.lock", 0)
+    r = subprocess.run(cmd, capture_output=True)
+    ok = r.returncode == 0 and r.stdout == archive and not os.path.exists("new.lock")
+    check("an update: a lock nobody can open", ok, r)
+    if os.path.exists("new.lock"):
+        os.unlink("new.lock")
     # a lock that is another file's second name: that file stays as it is
     with open("another", "w") as f:
         f.write("another")
