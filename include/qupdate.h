@@ -37,8 +37,8 @@ extern "C" {
  * @{ */
 #define QU_VERSION_MAJOR 0 /**< may break something */
 #define QU_VERSION_MINOR 1 /**< adds something; before 1.0.0 it may break something too */
-#define QU_VERSION_PATCH 0 /**< mends something */
-#define QU_VERSION "0.1.0" /**< the same as text; CMake takes it from here */
+#define QU_VERSION_PATCH 1 /**< mends something */
+#define QU_VERSION "0.1.1" /**< the same as text; CMake takes it from here */
 /** For the preprocessor: \#if QU_VERSION_NUMBER >= 1002000 is 1.2.0 or later. */
 #define QU_VERSION_NUMBER (QU_VERSION_MAJOR * 1000000 + QU_VERSION_MINOR * 1000 + QU_VERSION_PATCH)
 /** The version of the library that was linked. If it isn't QU_VERSION, the header is of another
