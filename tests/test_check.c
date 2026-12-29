@@ -1518,23 +1518,22 @@ static void test_files(void)
 }
 
 #ifndef _WIN32
-/* No file can be opened, so there are no random numbers (but on Linux): the key isn't at fault */
+/* No file can be opened, so there are no random numbers (but with getrandom): the key isn't at
+ * fault */
 static void test_no_random(void)
 {
     struct rlimit was, none;
     struct qu_key *k;
-    int r;
+    uint8_t any;
+    int r, without;
     EQ(getrlimit(RLIMIT_NOFILE, &was), 0);
     none = was;
     none.rlim_cur = 0;
     EQ(setrlimit(RLIMIT_NOFILE, &none), 0);
+    without = qu_i_random(&any, 1);
     r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
     EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
-#ifdef __linux__
-    EQ(r, 0);
-#else
-    EQ(r, QU_SIGN_FAILED);
-#endif
+    EQ(r, without ? QU_SIGN_FAILED : 0);
     CHECK(!r == (k != NULL));
     qu_key_close(k);
 }

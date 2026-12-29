@@ -265,8 +265,10 @@ static int part_open(void)
                 break;
             continue;
         }
-        /* (it may have been anybody's to read: that ends here, or the file does) */
-        if (!fresh && (!resume || part_loose(&st) || st.st_uid != geteuid() || fchmod(fd, 0600))) {
+        /* Ours alone, whatever the umask took. An old one may have been anybody's to read: that
+         * ends here, or the file does */
+        if ((!fresh && (!resume || part_loose(&st) || st.st_uid != geteuid())) ||
+            (fchmod(fd, 0600) && !fresh)) {
             n = unlink(part);
             close(fd);
             if (n)

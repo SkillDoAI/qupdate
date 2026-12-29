@@ -943,7 +943,8 @@ def update():
         if os.path.exists(f):
             os.unlink(f)
     cmd = [release, "good.pem", "ours.keys", "1.1", "0", "https://localhost:%d/app" % s.server_port]
-    first = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    first = subprocess.Popen(cmd, umask=0o777, **quiet)  # (its lock stays, and must be of use)
     held = Store.held.wait(10)
     r = subprocess.run(cmd, capture_output=True)
     ok = held and r.returncode == 8 and Store.asked == both and contents("new.sig") == sig
@@ -954,6 +955,12 @@ def update():
     r = subprocess.run(cmd, capture_output=True)
     ok = r.returncode == 0 and r.stdout == archive and not os.path.exists("new.lock")
     check("an update: and once the first was killed", ok, r)
+    for f in names:
+        if os.path.exists(f):
+            os.unlink(f)
+    r = subprocess.run(cmd, capture_output=True, umask=0o777)
+    ok = r.returncode == 0 and r.stdout == archive and os.stat("new").st_mode & 0o777 == 0o600
+    check("an update: with a umask that takes everything", ok, r)
     # the same, killed at the name lookup: its child, who lives on for a while, may not keep the lock
     first = subprocess.Popen([release + "-stuck", *cmd[1:]], stderr=subprocess.DEVNULL)
     until = time.monotonic() + 10
@@ -1016,14 +1023,14 @@ def update():
     # each call of the library's own part fails once
     calls = run("counted", 0, None, good, how={"QU_FAULT": "-1"}).stderr.decode()
     calls = [c.split("]")[0] for c in calls.split("[calls: ")[1:]]
-    seen, late = 0, ("close", "fclose", "unlink")  # (late: all is done by then)
+    seen, fine = 0, ("close", "fclose", "unlink", "fchmod")  # (fine: it goes well without)
     for call in sorted(set(calls)):
         for i in range(calls.count(call)):
             how = {"QU_FAULT": str(i + 1), "QU_FAULT_CALL": call}
             what = "%s number %d fails" % (call, i + 1)
-            r = run(what, 0 if call in late else None, None, good, how=how)
+            r = run(what, 0 if call in fine else None, None, good, how=how)
             check(what + ": it did", b"[fault: " in r.stderr, r)
-            check(what + ": not good", call in late or r.returncode in (8, 103), r)
+            check(what + ": not good", call in fine or r.returncode in (8, 103), r)
             seen += 1
     check(
         "the calls that can fail",

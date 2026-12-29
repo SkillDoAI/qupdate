@@ -139,6 +139,7 @@ static int lock(const struct qu_fetch_options *o, const char *name)
             continue;
         if (fd < 0)
             break;
+        (void)fchmod(fd, 0600); /* whatever the umask took: it may be left for the next one */
         if (flock(fd, LOCK_EX | LOCK_NB) || fstat(fd, &ours)) {
             close(fd);
             break;
