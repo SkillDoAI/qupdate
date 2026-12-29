@@ -244,8 +244,9 @@ gives up at `--max` bytes, after `--time` seconds in all and after `--idle` seco
   redirects to, gets a `GET`, and on some devices that alone does something.
 - Certificates that were withdrawn early (revoked) are not recognised. An authority that is limited to certain names,
   the trusted one too, or to other uses than servers, is refused, since the limit isn't checked.
-- One download at a time into the same file; a second one gives up at once. `qu_fetch_release` keeps an empty
-  `FILE.lock` for that until it is done, checking included.
+- One download at a time into the same file; a second one gives up at once. That holds while `FILE.part` is being
+  written. `qu_fetch_release` also keeps an empty `FILE.lock` until it is done, checking included: that keeps out other
+  calls of `qu_fetch_release`, but not a plain download into the same file.
 - `--resume` goes on from what is there, which may be the start of another file. (It starts afresh if others can
   write to `FILE.part`, as on a FAT disk mounted for everybody.) If the check then fails, fetch once
   more without it.

@@ -127,6 +127,34 @@ static int get_archive(const struct qu_fetch_options *o, const char *const *urls
     return worst;
 }
 
+static int only_ours(const struct stat *st)
+{
+    return S_ISREG(st->st_mode) && st->st_nlink == 1 && st->st_uid == geteuid();
+}
+
+/* Was the lock left by one that was killed before it got to the fchmod in lock()? 0: it can be
+ * opened now. Never through a link; glibc before 2.32 has no fchmodat for that. */
+static int mend(const char *name)
+{
+    struct stat st;
+#ifdef __linux__
+    char proc[32];
+    const int fd = open(name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    snprintf(proc, sizeof proc, "/proc/self/fd/%d", fd);
+    const int r = fstat(fd, &st) || !only_ours(&st) || (st.st_mode & 0600) == 0600
+                      ? -1
+                      : chmod(proc, 0600);
+    close(fd);
+    return r;
+#else
+    return lstat(name, &st) || !only_ours(&st) || (st.st_mode & 0600) == 0600
+               ? -1
+               : fchmodat(AT_FDCWD, name, 0600, AT_SYMLINK_NOFOLLOW);
+#endif
+}
+
 /* For all of a qu_fetch_release, so that no other one takes away or checks what this one wrote. A
  * file of its own: the others get new ones under their names. -1: another has it, or no such file
  * can be made. */
@@ -137,10 +165,7 @@ static int lock(const struct qu_fetch_options *o, const char *name)
         const int fd = open(name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0600);
         if (fd < 0 && errno == EINTR)
             continue;
-        /* Left by one that was killed before it got to the fchmod below? */
-        if (fd < 0 && errno == EACCES && !lstat(name, &there) && S_ISREG(there.st_mode) &&
-            there.st_nlink == 1 && there.st_uid == geteuid() && (there.st_mode & 0600) != 0600 &&
-            !fchmodat(AT_FDCWD, name, 0600, AT_SYMLINK_NOFOLLOW))
+        if (fd < 0 && errno == EACCES && !mend(name))
             continue;
         if (fd < 0)
             break;
@@ -149,7 +174,7 @@ static int lock(const struct qu_fetch_options *o, const char *name)
             break;
         }
         /* Whatever the umask took: the next one may need it. But no other file's mode */
-        if (S_ISREG(ours.st_mode) && ours.st_nlink == 1 && ours.st_uid == geteuid())
+        if (only_ours(&ours))
             (void)fchmod(fd, 0600);
         if (!stat(name, &there) && ours.st_dev == there.st_dev && ours.st_ino == there.st_ino)
             return fd;

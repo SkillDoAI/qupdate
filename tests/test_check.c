@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
+#define _GNU_SOURCE /* syscall */
 #include "../src/blob.h"
 #include "../src/crypto.h"
 #include "../src/crypto_small.h"
@@ -15,6 +16,12 @@
 #include <mbedtls/pkcs5.h>
 #ifndef _WIN32
 #include <sys/resource.h>
+#ifdef __linux__
+#include <errno.h>
+#include <sys/random.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #endif
 
 #if defined QU_REQUIRE_P256_ONLY
@@ -1518,24 +1525,35 @@ static void test_files(void)
 }
 
 #ifndef _WIN32
-/* No file can be opened, so there are no random numbers (but with getrandom): the key isn't at
- * fault */
+#ifdef __linux__ /* the library finds this one first */
+static int no_getrandom;
+ssize_t getrandom(void *out, size_t n, unsigned flags)
+{
+    if (!no_getrandom)
+        return syscall(SYS_getrandom, out, n, flags);
+    errno = ENOSYS;
+    return -1;
+}
+#else
+static int no_getrandom; /* there is none */
+#endif
+
+/* No file can be opened either, so there are no random numbers: the key isn't at fault */
 static void test_no_random(void)
 {
     struct rlimit was, none;
     struct qu_key *k;
-    uint8_t any;
-    int r, without;
+    int r;
     EQ(getrlimit(RLIMIT_NOFILE, &was), 0);
     none = was;
     none.rlim_cur = 0;
     EQ(setrlimit(RLIMIT_NOFILE, &none), 0);
-    without = qu_i_random(&any, 1);
+    no_getrandom = 1;
     r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+    no_getrandom = 0;
     EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
-    EQ(r, without ? QU_SIGN_FAILED : 0);
-    CHECK(!r == (k != NULL));
-    qu_key_close(k);
+    EQ(r, QU_SIGN_FAILED);
+    CHECK(!k);
 }
 #endif
 
