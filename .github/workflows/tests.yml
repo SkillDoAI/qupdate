@@ -188,7 +188,7 @@ jobs:
         if: steps.new.outputs.version
         run: |
           mkdir "$RUNNER_TEMP/x" && tar xzf "build/qupdate-$V.tar.gz" -C "$RUNNER_TEMP/x"
-          make -C "$RUNNER_TEMP/x/qupdate-$V" test TESTS="-R '^(check-small|tool|readme)$$'"
+          make -C "$RUNNER_TEMP/x/qupdate-$V" test TESTS="-R '^(check-small|tool|readme)'"
           grep -q "^CMAKE_PROJECT_VERSION:STATIC=$V$" "$RUNNER_TEMP/x/qupdate-$V/build/CMakeCache.txt"
         env: {V: "${{ steps.new.outputs.version }}"}
       - name: Publish
