@@ -53,13 +53,34 @@ def after(version, log):  # None: nothing in it that a program would notice
         return "%d.%d.%d" % (major, minor, patch + 1)
 
 
+def number(version):
+    return tuple(map(int, version.split(".")))
+
+
+def too_low(version, last, log):  # a bump that was prepared before something bigger came in
+    return number(version) <= number(last) or number(version) < number(after(last, log) or last)
+
+
+def sections(log):
+    parts = {"Breaking": [], "New": [], "Fixed": [], "Faster": []}
+    for subject, body in log:
+        m = SUBJECT.fullmatch(subject)
+        where = {"feat": "New", "fix": "Fixed", "perf": "Faster"}.get(m[1]) if m else None
+        if breaks(subject, body):
+            where = "Breaking"
+        if where:
+            parts[where].append("- " + (m[4] if m else subject))
+    return parts
+
+
 def bump():
     old, tag = current(), last_tag()
-    if "v" + old != tag:
-        sys.exit("the header says %s already, the last release is %s" % (old, tag))
-    new = after(old, commits(tag))
+    log = commits(tag)
+    new = after(tag[1:], log)
     if not new:
         sys.exit("no feat, fix or perf since %s: nothing to release" % tag)
+    if not too_low(old, tag[1:], log):
+        sys.exit("the header says %s already" % old)
     with open(HEADER) as f:
         text = f.read()
     for name, n in zip(("MAJOR", "MINOR", "PATCH"), new.split(".")):
@@ -77,13 +98,11 @@ def notes(archive):
     version = current()
     with open(archive, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
-    tag, parts = last_tag(), {"Breaking": [], "New": [], "Fixed": [], "Faster": []}
-    for subject, body in commits(tag):
-        m = SUBJECT.fullmatch(subject)
-        if m and (breaks(subject, body) or m[1] in ("feat", "fix", "perf")):
-            where = {"feat": "New", "fix": "Fixed", "perf": "Faster"}.get(m[1])
-            parts["Breaking" if breaks(subject, body) else where].append("- " + m[4])
-    for name, lines in parts.items():
+    tag = last_tag()
+    log = commits(tag)
+    if too_low(version, tag[1:], log):
+        sys.exit("%s is too low for what came since %s: make bump again" % (version, tag))
+    for name, lines in sections(log).items():
         if lines:
             print("## %s\n\n%s\n" % (name, "\n".join(lines)))
     print("[All changes](%s/compare/%s...v%s)\n" % (REPO, tag, version))
@@ -113,6 +132,21 @@ def self_test():
         ("1.2.3", [("fix: a", "x\n\nBREAKING CHANGE: b")], "2.0.0"),
     ):
         assert after(version, log) == want, (version, log)
+    breaking = ("words", "BREAKING CHANGE: b")
+    for version, last, log, want in (
+        ("0.1.2", "0.1.1", [fix], False),
+        ("0.1.2", "0.1.1", [docs], False),
+        ("0.3.0", "0.1.1", [fix], False),
+        ("0.1.10", "0.1.9", [fix], False),
+        ("0.1.2", "0.1.1", [fix, ("feat!: a", "")], True),
+        ("0.1.2", "0.1.1", [breaking], True),
+        ("0.1.0", "0.1.1", [docs], True),
+    ):
+        assert too_low(version, last, log) == want, (version, last, log)
+    parts = sections([breaking, ("fix(a): b", ""), docs, ("perf!: c", "")])
+    assert parts == {"Breaking": ["- words", "- c"], "New": [], "Fixed": ["- b"], "Faster": []}, (
+        parts
+    )
 
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
