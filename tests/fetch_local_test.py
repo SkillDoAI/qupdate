@@ -964,12 +964,15 @@ def update():
     # one left by a run that was killed before it could undo such a umask
     os.close(os.open("new.lock", os.O_CREAT | os.O_WRONLY, 0o600))
     os.chmod("new.lock", 0)
-    who = {}
+    who, mine = {}, cmd
     if not os.geteuid():  # (root can open it all the same)
         who = {"user": 65534, "group": 65534, "extra_groups": []}
+        mine = [shutil.copy(release, os.path.abspath("release")), *cmd[1:]]
         for f in ".", "new.lock":
             os.chown(f, 65534, 65534)
-    r = subprocess.run(cmd, capture_output=True, **who)
+        for f in "release", "good.pem", "ours.keys":  # (whatever root's folders and umask are)
+            os.chmod(f, 0o755)
+    r = subprocess.run(mine, capture_output=True, **who)
     if who:
         os.chown(".", 0, 0)
     ok = r.returncode == 0 and r.stdout == archive and not os.path.exists("new.lock")
