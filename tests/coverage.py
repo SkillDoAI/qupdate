@@ -116,6 +116,14 @@ def absent(name, text):
 
 
 lines, ways = measure(runs, programs, sources, builds[0])
+with open(builds[0] + "/lcov.info", "w") as f:  # for Codecov
+    for name in lines:
+        print("SF:" + name, file=f)
+        for n, c in sorted(lines[name].items()):
+            print("DA:%d,%d" % (n, c), file=f)
+        for (_, branch), c in sorted(ways[name].items()):
+            print("BRDA:%s,%d" % (branch, c), file=f)
+        print("end_of_record", file=f)
 for name in lines:
     with open(os.path.join(top, name)) as f:
         text = f.read().splitlines()

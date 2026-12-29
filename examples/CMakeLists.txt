@@ -19,7 +19,8 @@ if(QU_BUILD_TESTS)
     endif()
     add_test(NAME example-message COMMAND sign_message)
     if(UNIX)
-        add_test(NAME example-release COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release.sh ${PROJECT_BINARY_DIR})
+        add_test(NAME example-release COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/release.sh
+            $<TARGET_FILE_DIR:qupdate-tool> $<TARGET_FILE:check_release>)
         add_test(NAME large COMMAND sh ${PROJECT_SOURCE_DIR}/tests/large_test.sh $<TARGET_FILE:qupdate-tool>
             $<TARGET_FILE:check_release>)
         # the program ends after one command and leaves the rest to the system

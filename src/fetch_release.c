@@ -3,11 +3,17 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
+#define _GNU_SOURCE
 #include "qupdate_fetch.h"
 #include "release_file.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 const char *qu_fetch_result_text(int result)
 {
@@ -121,21 +127,87 @@ static int get_archive(const struct qu_fetch_options *o, const char *const *urls
     return worst;
 }
 
+static int only_ours(const struct stat *st)
+{
+    return S_ISREG(st->st_mode) && st->st_nlink == 1 && st->st_uid == geteuid();
+}
+
+/* Was the lock left by one that was killed before it got to the fchmod in lock()? 0: it can be
+ * opened now. Never through a link; glibc before 2.32 has no fchmodat for that. */
+static int mend(const char *name)
+{
+    struct stat st;
+#ifdef __linux__
+    char proc[32];
+    const int fd = open(name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return -1;
+    snprintf(proc, sizeof proc, "/proc/self/fd/%d", fd);
+    const int r = fstat(fd, &st) || !only_ours(&st) || (st.st_mode & 0600) == 0600
+                      ? -1
+                      : chmod(proc, 0600);
+    close(fd);
+    return r;
+#else
+    return lstat(name, &st) || !only_ours(&st) || (st.st_mode & 0600) == 0600
+               ? -1
+               : fchmodat(AT_FDCWD, name, 0600, AT_SYMLINK_NOFOLLOW);
+#endif
+}
+
+/* For all of a qu_fetch_release, so that no other one takes away or checks what this one wrote. A
+ * file of its own: the others get new ones under their names. -1: another has it, or no such file
+ * can be made. */
+static int lock(const struct qu_fetch_options *o, const char *name)
+{
+    struct stat ours, there;
+    for (int i = 0; i < 20; i++) {
+        const int fd = open(name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0600);
+        if (fd < 0 && errno == EINTR)
+            continue;
+        if (fd < 0 && errno == EACCES && !mend(name))
+            continue;
+        if (fd < 0)
+            break;
+        if (flock(fd, LOCK_EX | LOCK_NB) || fstat(fd, &ours)) {
+            close(fd);
+            break;
+        }
+        /* Whatever the umask took: the next one may need it. But no other file's mode */
+        if (only_ours(&ours))
+            (void)fchmod(fd, 0600);
+        if (!stat(name, &there) && ours.st_dev == there.st_dev && ours.st_ino == there.st_ino)
+            return fd;
+        close(fd); /* the one before us was just done with it */
+    }
+    fprintf(stderr, "%s: %s can't be locked: is another download at it?\n",
+            o->name ? o->name : "qu_fetch", name);
+    return -1;
+}
+
 int qu_fetch_release(const struct qu_fetch_options *o, const char *const *urls, int n,
                      const void *keys, size_t keys_n, struct qu_release *r, FILE **opened)
 {
     const size_t file_n = o->file ? strlen(o->file) : 0;
-    char *sig;
-    int result, written = 0; /* the signature, by us: one from an earlier run stays */
+    char *sig, *locked;
+    int fd, result, written = 0; /* the signature, by us: one from an earlier run stays */
     *opened = NULL;
     r->size = 0;
     memset(r->sha256, 0, sizeof r->sha256);
     if (!file_n || !o->max_bytes || o->max_bytes > INT64_MAX)
         return QU_FETCH_USAGE;
-    if (!(sig = malloc(file_n + 5)))
+    if (!(sig = malloc(2 * file_n + 11)))
         return QU_FETCH_REFUSED + QU_CANNOT_CHECK;
+    locked = sig + file_n + 5;
     memcpy(sig, o->file, file_n);
     memcpy(sig + file_n, ".sig", 5);
+    memcpy(locked, o->file, file_n);
+    memcpy(locked + file_n, ".lock", 6);
+    if ((fd = lock(o, locked)) < 0) {
+        free(sig);
+        return QU_FETCH_FILE;
+    }
+    qu_i_fetch_lock = fd;
     result = get_signature(o, sig, urls, n, keys, keys_n, r, &written);
     if (result == QU_FETCH_WHOLE)
         result = get_archive(o, urls, n, r, opened);
@@ -145,6 +217,9 @@ int qu_fetch_release(const struct qu_fetch_options *o, const char *const *urls, 
         r->size = 0;
         memset(r->sha256, 0, sizeof r->sha256);
     }
+    unlink(locked);
+    qu_i_fetch_lock = -1;
+    close(fd);
     free(sig);
     return result;
 }

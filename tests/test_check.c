@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
+#define _GNU_SOURCE /* syscall */
 #include "../src/blob.h"
 #include "../src/crypto.h"
 #include "../src/crypto_small.h"
@@ -13,6 +14,15 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/pkcs5.h>
+#ifndef _WIN32
+#include <sys/resource.h>
+#ifdef __linux__
+#include <errno.h>
+#include <sys/random.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
+#endif
 
 #if defined QU_REQUIRE_P256_ONLY
 enum { P256 = 1, MLDSA = 0 };
@@ -1514,6 +1524,39 @@ static void test_files(void)
     CHECK(!strcmp(qu_result_text(QU_TOO_LARGE), "too large"));
 }
 
+#ifndef _WIN32
+#ifdef __linux__ /* the library finds this one first */
+static int no_getrandom;
+ssize_t getrandom(void *out, size_t n, unsigned flags)
+{
+    if (!no_getrandom)
+        return syscall(SYS_getrandom, out, n, flags);
+    errno = ENOSYS;
+    return -1;
+}
+#else
+static int no_getrandom; /* there is none */
+#endif
+
+/* No file can be opened either, so there are no random numbers: the key isn't at fault */
+static void test_no_random(void)
+{
+    struct rlimit was, none;
+    struct qu_key *k;
+    int r;
+    EQ(getrlimit(RLIMIT_NOFILE, &was), 0);
+    none = was;
+    none.rlim_cur = 0;
+    EQ(setrlimit(RLIMIT_NOFILE, &none), 0);
+    no_getrandom = 1;
+    r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+    no_getrandom = 0;
+    EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
+    EQ(r, QU_SIGN_FAILED);
+    CHECK(!k);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc < 1 || snprintf(scratch[0], sizeof scratch[0], "%s.0", argv[0]) >= 1000 ||
@@ -1545,6 +1588,9 @@ int main(int argc, char **argv)
     test_texts();
     test_secret(secret, &secret_n);
     test_sign_limits();
+#ifndef _WIN32
+    test_no_random();
+#endif
 #ifdef QU_TEST_NOMEM
     test_no_memory_signing(secret, secret_n);
 #endif

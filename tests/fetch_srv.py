@@ -244,18 +244,17 @@ def context(tag):
     if (
         name == "chain" or odd
     ):  # a P-256 key and eight more certificates behind it, about 11 KB (nobody checks who signed them); or an odd one
-        f = "/tmp/fetch-chain-%d-%s.pem" % (os.getpid(), tag)
         cut = lambda n, what: re.search(
             "-----BEGIN %s.*?END %s-----\n" % (what, what), open(pem(n)).read(), re.S
         ).group()
-        with open(f, "w") as o:
+        with tempfile.NamedTemporaryFile("w", suffix=".pem") as o:
             o.write(
                 cut("p256", "PRIVATE KEY")
                 + cut("p256", "CERTIFICATE")
                 + (cut("x-" + odd, "CERTIFICATE") if odd else cut("rsa4096", "CERTIFICATE") * 8)
             )
-        c.load_cert_chain(f)
-        os.unlink(f)
+            o.flush()
+            c.load_cert_chain(o.name)
     else:
         c.load_cert_chain(pem(name))
     if tag in ("tls12", "rsa12") or tag[-2:] == "12" and tag[:-2] in ODD + ("leafnc",):
