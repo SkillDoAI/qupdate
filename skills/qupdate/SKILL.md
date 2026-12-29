@@ -27,7 +27,7 @@ the server, the version number too, is unproven.
 ```cmake
 include(FetchContent)
 set(QU_BUILD_FETCH ON) # for the downloader
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v...) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
+FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v0.1.1) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
 FetchContent_MakeAvailable(qupdate)
 target_link_libraries(app PRIVATE qupdate_fetch)
 ```
