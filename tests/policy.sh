@@ -94,12 +94,13 @@ for ca in good bad; do
         -days 2 -subj "/CN=$ca" -addext "subjectAltName=IP:127.0.0.1" 2>said || bad "no certificate made: $(cat said)"
 done
 cat >server.py <<'P'
-import http.server, ssl
-s = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
+import http.server, socketserver, ssl
+# (not an HTTPServer: that asks for this machine's name first, which can take long)
+s = socketserver.TCPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler)
 c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 c.load_cert_chain("good.pem", "good.key")
 s.socket = c.wrap_socket(s.socket, server_side=True)
-print(s.server_port, flush=True)
+print(s.server_address[1], flush=True)
 s.serve_forever()
 P
 python3 server.py >port 2>server.said &
