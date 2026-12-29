@@ -6,6 +6,7 @@
  */
 #include <qupdate_fetch.h>
 #include <stdlib.h>
+#include <string.h>
 #ifdef QU_FAULT_H /* the library's own part once more, in here, and its calls fail */
 #include "../src/fetch_release.c"
 #include "../src/release_file.c"
@@ -40,15 +41,21 @@ int main(int argc, char **argv)
     o.any_address = o.any_port = 1; /* (a server on this machine) */
     r.version = argv[3];
     o.resume = atoi(argv[4]);
+    if (argc > 6) /* (its own name is the other one tried) */
+        o.name = "fetch_release";
+    if (strcmp(qu_fetch_result_text(-1), "unknown result") ||
+        strcmp(qu_fetch_result_text(50), "unknown result") ||
+        strcmp(qu_fetch_result_text(QU_FETCH_REFUSED + 50), "unknown result"))
+        return 92;
     /* What can't be used is refused at once, and nothing of before is left */
-    for (result = 0; result < 3; result++) {
+    for (result = 0; result < 4; result++) {
         struct qu_fetch_options bad = o;
         FILE *none = stdout;
         r.size = r.sha256[0] = 1;
-        if (result == 0)
-            bad.file = "";
+        if (result < 2)
+            bad.file = result ? "" : NULL;
         else
-            bad.max_bytes = result == 1 ? 0 : UINT64_MAX;
+            bad.max_bytes = result == 2 ? 0 : UINT64_MAX;
         if (qu_fetch_release(&bad, (const char *const *)argv + 5, 1, keys, n, &r, &none) !=
                 QU_FETCH_USAGE ||
             none || r.size || r.sha256[0])

@@ -1,7 +1,8 @@
 /* fault.h - put before a program's source (cc -include): the system call number QU_FAULT fails.
  * QU_FAULT_AS: "error", "access" (EACCES, no locks), "eintr", or "short" for writes and reads that
- * only do a part. QU_FAULT_CALL: only calls of this name count. fault_test.py and
- * fetch_local_test.py go through all of them.
+ * only do a part. QU_FAULT_CALL: only calls of this name count, or with this before it if it ends
+ * in ":". QU_FAULT_FOR: so many in a row, not one. fault_test.py and fetch_local_test.py go through
+ * all of them.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -34,14 +35,16 @@
 /* (weak: one of each for a program of several files) */
 #define FAULT_ONE __attribute__((weak))
 FAULT_ONE FILE *fault_file;
-FAULT_ONE long fault_calls, fault_at;
-FAULT_ONE char fault_as[8] = "error", fault_only[16];
+FAULT_ONE long fault_calls, fault_at, fault_for = 1;
+FAULT_ONE char fault_as[8] = "error", fault_only[48];
 /* Before main, which may empty the environment */
 __attribute__((constructor)) static void fault_begin(void)
 {
     const char *n = getenv("QU_FAULT"), *how = getenv("QU_FAULT_AS"),
-               *only = getenv("QU_FAULT_CALL");
+               *only = getenv("QU_FAULT_CALL"), *many = getenv("QU_FAULT_FOR");
     fault_at = n ? strtol(n, NULL, 10) : 0;
+    if (many)
+        fault_for = strtol(many, NULL, 10);
     if (how)
         snprintf(fault_as, sizeof fault_as, "%s", how);
     if (only)
@@ -50,8 +53,9 @@ __attribute__((constructor)) static void fault_begin(void)
 /* The others never wait, so no signal can end them */
 static int fault_eintr(const char *what)
 {
-    static const char *const waits[] = {"write", "pwrite", "read", "pread", "send",
-                                        "recv",  "poll",   "open", "fsync"};
+    static const char *const waits[] = {"write", "pwrite",        "read",   "pread",
+                                        "send",  "recv",          "poll",   "open",
+                                        "fsync", "lib:getrandom", "waitpid"};
     for (size_t i = 0; i < sizeof waits / sizeof *waits; i++)
         if (!strcmp(what, waits[i]))
             return 1;
@@ -61,12 +65,15 @@ static int fault_eintr(const char *what)
  * last word on stderr tells the test that there was one. */
 static int fault_now(const char *what, size_t n)
 {
-    if (*fault_only && strcmp(what, fault_only))
+    const size_t only = strlen(fault_only);
+    if (only &&
+        (fault_only[only - 1] == ':' ? strncmp(what, fault_only, only) : strcmp(what, fault_only)))
         return 0;
     if (fault_at < 0) /* only count */
         dprintf(2, "[calls: %s]\n", what);
-    if (++fault_calls != fault_at || (!strcmp(fault_as, "eintr") && !fault_eintr(what)) ||
-        (!strcmp(fault_as, "short") && n < 2))
+    fault_calls++;
+    if (fault_at < 1 || fault_calls < fault_at || fault_calls - fault_at >= fault_for ||
+        (!strcmp(fault_as, "eintr") && !fault_eintr(what)) || (!strcmp(fault_as, "short") && n < 2))
         return 0;
     dprintf(2, "[fault: %s %s]\n", what, fault_as);
     if (!strcmp(fault_as, "short"))
@@ -122,6 +129,11 @@ static inline int fault_ferror(FILE *f)
 {
     return f == fault_file || ferror(f);
 }
+/* (a function: what stands in the brackets is done, also when it fails) */
+static inline int fault_unlink(const char *name)
+{
+    return fault_now("unlink", 0) ? -1 : unlink(name);
+}
 /* It closes all the same */
 static inline int fault_close(int fd)
 {
@@ -158,14 +170,16 @@ static inline int fault_fclose(FILE *file)
 #define fwrite(p, size, n, f) FAULT("fwrite", 0, (fwrite)(p, size, n, f))
 #define fclose(f) fault_fclose(f)
 #define fseek(...) FAULT("fseek", -1, (fseek)(__VA_ARGS__))
+#define setvbuf(...) FAULT("setvbuf", -1, (setvbuf)(__VA_ARGS__))
 #define fflush(f) FAULT("fflush", EOF, (fflush)(f))
-#define unlink(p) FAULT("unlink", -1, (unlink)(p))
+#define unlink(p) fault_unlink(p)
 #define fchmod(...) FAULT("fchmod", -1, (fchmod)(__VA_ARGS__))
 #define ftruncate(...) FAULT("ftruncate", -1, (ftruncate)(__VA_ARGS__))
 #define flock(...) FAULT("flock", -1, (flock)(__VA_ARGS__))
 #define fcntl(...) FAULT("fcntl", -1, (fcntl)(__VA_ARGS__))
 #define pipe(p) FAULT("pipe", -1, (pipe)(p))
 #define pipe2(...) FAULT("pipe2", -1, (pipe2)(__VA_ARGS__))
+#define waitpid(...) FAULT("waitpid", -1, (waitpid)(__VA_ARGS__))
 #define fork() FAULT("fork", -1, (fork)())
 #define poll(...) FAULT("poll", -1, (poll)(__VA_ARGS__))
 #define socket(...) FAULT("socket", -1, (socket)(__VA_ARGS__))
@@ -173,6 +187,7 @@ static inline int fault_fclose(FILE *file)
 #define getsockopt(...) FAULT("getsockopt", -1, (getsockopt)(__VA_ARGS__))
 #define setsockopt(...) FAULT("setsockopt", -1, (setsockopt)(__VA_ARGS__))
 #define fstat(...) FAULT("fstat", -1, (fstat)(__VA_ARGS__))
+#define stat(...) FAULT("stat", -1, (stat)(__VA_ARGS__))
 #define lstat(...) FAULT("lstat", -1, (lstat)(__VA_ARGS__))
 #define tcsetattr(...) FAULT("tcsetattr", -1, (tcsetattr)(__VA_ARGS__))
 #define getaddrinfo(...) FAULT("getaddrinfo", EAI_FAIL, (getaddrinfo)(__VA_ARGS__))

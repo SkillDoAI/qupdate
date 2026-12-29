@@ -36,6 +36,7 @@ int main(int argc, char **argv)
         EQ(qu_fetch(&ca, url, 1), QU_FETCH_TLS);
         EQ(qu_fetch(&none, url, 1), QU_FETCH_TLS);
         EQ(remove("twice"), -1);
+        EQ(remove("twice.part"), -1);
     }
     return done();
 }
