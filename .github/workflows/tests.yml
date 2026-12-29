@@ -1,0 +1,141 @@
+name: tests
+on: # not every push: minutes cost, and `make test` and the like run anywhere. "git push origin HEAD:ci/now" asks for it
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+concurrency: # a newer one ends the older
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  format-and-docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: pipx install clang-format==23.1.8 && pipx install ruff==0.15.16 && pipx install shfmt-py==3.13.0.3
+      - run: make format-check
+      - name: Doxygen, the same one everywhere # a new version: change both lines
+        run: |
+          curl -sSfLo doxygen.tar.gz "https://github.com/doxygen/doxygen/releases/download/Release_${V//./_}/doxygen-$V.linux.bin.tar.gz"
+          echo "$SHA256  doxygen.tar.gz" | sha256sum -c
+          tar xzf doxygen.tar.gz -C "$RUNNER_TEMP" "doxygen-$V/bin/doxygen"
+          echo "$RUNNER_TEMP/doxygen-$V/bin" >>"$GITHUB_PATH"
+        env:
+          V: 1.16.1
+          SHA256: a56f885d37e3aae08a99f638d17bbb381224c03a878d9e2dda4f9fa4baf1d8bd
+      - name: Is everything public described?
+        run: doxygen --version && make docs
+  linux:
+    runs-on: ${{ matrix.on }}
+    container:
+      image: debian:trixie
+      options: --sysctl net.ipv6.conf.lo.disable_ipv6=0 # ::1, for the tests with a server there
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: gcc x64, on: ubuntu-24.04, cc: gcc, make: test}
+          - {name: gcc arm64, on: ubuntu-24.04-arm, cc: gcc, make: test}
+          - {name: clang checkers x64, on: ubuntu-24.04, cc: clang, make: sanitize, options: -DCMAKE_C_EXTENSIONS=OFF}
+          - {name: gcc 32-bit, on: ubuntu-24.04, cc: gcc -m32, make: test, more: gcc-multilib}
+    name: ${{ matrix.name }}
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git cmake make gcc clang \
+              libclang-rt-dev libc6-dev libssl-dev openssl python3 ${{ matrix.more }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make ${{ matrix.make }} OPTIONS="-DQU_WERROR=ON ${{ matrix.options }}"
+        env: {CC: "${{ matrix.cc }}"}
+      - name: Was no part of the tests left out?
+        run: sh tests/all_ran.sh build* ${{ matrix.more && 'no-openssl' }}
+      - name: How fast is SHA-256?
+        run: |
+          build*/tests/test_hash | tee hash.log && build*/tests/test_hash speed
+          if [ "$(uname -m)" = x86_64 ] && ! grep -q "SHA-256: used" hash.log; then
+            echo "::warning::this processor has no SHA instructions: sha256_x86.h wasn't tested"
+          fi
+      - name: Keys without /dev/urandom, as in a bare chroot
+        run: |
+          mv /dev/urandom /dev/urandom.off
+          QU_PASSPHRASE="a pass phrase for tests" build*/qupdate newkey /tmp/bare; r=$?
+          mv /dev/urandom.off /dev/urandom; exit $r
+      - name: Are both signatures and certificates required, as installed?
+        if: matrix.make == 'test'
+        run: make policy
+        env: {CC: "${{ matrix.cc }}"}
+      - name: And with OpenSSL?
+        if: matrix.make == 'test' && !matrix.more
+        run: make policy BUILD=build-openssl OPTIONS="-DQU_CRYPTO=openssl -DQU_BUILD_TESTS=OFF"
+        env: {CC: "${{ matrix.cc }}"}
+      - name: Are the protections in the program?
+        if: matrix.make == 'test'
+        run: |
+          readelf -hldW build/qupdate >elf; readelf -sW build/qupdate >symbols
+          grep -q "Type:.*DYN" elf; grep -q GNU_RELRO elf; grep -qE "BIND_NOW|FLAGS_1.*NOW" elf
+          grep "GNU_STACK" elf | grep -q "RW "
+          grep -q __stack_chk_fail symbols; grep -q "_chk@" symbols
+  coverage: # with the downloader against hostile servers, in a network of their own
+    runs-on: ubuntu-24.04
+    container: # what a network of its own takes, and no more
+      image: debian:trixie
+      options: --cap-add SYS_ADMIN --cap-add NET_ADMIN --device /dev/net/tun --security-opt apparmor=unconfined
+    timeout-minutes: 20
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git cmake make clang llvm \
+              libclang-rt-dev libc6-dev libssl-dev openssl python3 strace
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make coverage HOSTILE=1 COVERAGE="97 90"
+        env: {CC: clang}
+      - run: make hostile # as released: static, little memory, in a chroot
+        if: ${{ !cancelled() }}
+        env: {CC: clang}
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: make test OPTIONS=-DQU_WERROR=ON
+      - run: sh tests/all_ran.sh build
+      - run: make policy
+      - run: make threads # (the thread checker doesn't start in a container)
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: cmake -S . -B build
+      - run: cmake --build build --config Release -j 4
+      - run: ctest --test-dir build --no-tests=error -C Release -j 4 --output-on-failure
+      - run: sh tests/all_ran.sh build windows
+        shell: bash
+        if: ${{ !cancelled() }}
+      - run: build/tests/Release/test_hash.exe && build/tests/Release/test_hash.exe speed
+        shell: bash
+        if: ${{ !cancelled() }}
+      - run: sh tests/tool_test.sh "$PWD/build/Release/qupdate.exe" | tee said && ! grep "left out" said
+        shell: bash
+        if: ${{ !cancelled() }}
+      - name: Has every name in the libraries qu_ in front? (tests/policy.sh, elsewhere)
+        run: |
+          find build -name 'qu*.lib' -print0 | xargs -0 nm -g --defined-only >names
+          [ "$(grep -c ' [A-Z] qu_mbedtls_' names)" -gt 100 ]
+          ! grep -E ' [A-Z] _*(mbedtls|psa|mld|PQCP)' names
+        shell: bash
+        if: ${{ !cancelled() }}
+      - run: sh tests/large_test.sh "$PWD/build/Release/qupdate.exe" "$PWD/build/examples/Release/check_release.exe"
+        shell: bash
+        if: ${{ !cancelled() }}
+      - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
+        shell: bash
+        if: ${{ !cancelled() }}

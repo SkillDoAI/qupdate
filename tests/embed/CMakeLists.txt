@@ -1,0 +1,32 @@
+# A project with an mbedTLS of its own, in the most careless way there is, that adds this library
+cmake_minimum_required(VERSION 3.18...4.1)
+project(embed C)
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL POINTER)
+    message(FATAL_ERROR "pointers of ${CMAKE_SIZEOF_VOID_P} bytes, not ${POINTER}")
+endif()
+include_directories(own)
+set(CMAKE_C_EXTENSIONS OFF) # -std=c11, and all sources of a library in one
+set(CMAKE_UNITY_BUILD ON)
+set(flags "${CMAKE_C_FLAGS}")
+if(LEAK STREQUAL "flags") # its mbedTLS comes with the compiler's flags: ours is still the one we use
+    string(APPEND CMAKE_C_FLAGS " -I${CMAKE_CURRENT_SOURCE_DIR}/own")
+elseif(LEAK STREQUAL "settings") # its choice counts, the first time too
+    set(QU_REQUIRE ml-dsa-65)
+    set(QU_BUILD_TOOL ON)
+    set(QU_HARDEN ON)
+    if(UNIX)
+        set(QU_BUILD_FETCH ON)
+    endif()
+elseif(LEAK STREQUAL "config")
+    string(APPEND CMAKE_C_FLAGS " -DMBEDTLS_CONFIG_FILE=\\\"mbedtls/mbedtls_config.h\\\"")
+elseif(LEAK) # a setting that reaches the library without its knowing must not build
+    add_compile_definitions(${LEAK})
+endif()
+add_subdirectory(${QU_DIR} qu)
+set(CMAKE_C_FLAGS "${flags}")
+add_library(own STATIC own/mbedtls.c)
+add_executable(embed main.c)
+if(LEAK STREQUAL "settings")
+    target_compile_definitions(embed PRIVATE REQUIRED="ml-dsa-65")
+endif()
+target_link_libraries(embed PRIVATE own qupdate::qupdate)
