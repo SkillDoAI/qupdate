@@ -140,7 +140,7 @@ static int lock(const struct qu_fetch_options *o, const char *name)
         /* Left by one that was killed before it got to the fchmod below? */
         if (fd < 0 && errno == EACCES && !lstat(name, &there) && S_ISREG(there.st_mode) &&
             there.st_nlink == 1 && there.st_uid == geteuid() && (there.st_mode & 0600) != 0600 &&
-            !chmod(name, 0600))
+            !fchmodat(AT_FDCWD, name, 0600, AT_SYMLINK_NOFOLLOW))
             continue;
         if (fd < 0)
             break;
