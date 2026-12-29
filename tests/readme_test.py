@@ -10,7 +10,15 @@ import os, re, shlex, shutil, subprocess, sys, tempfile
 source, build, mbedtls, mldsa = map(os.path.abspath, sys.argv[1:5])
 options = [o for o in sys.argv[5:] if not o.startswith("-DPOINTER")]
 with open(os.path.join(source, "README.md")) as f:
-    text = f.read().split("## Quick start")[1].split("\n## ")[0]
+    text = f.read()
+with open(os.path.join(source, "include/qupdate.h")) as f:
+    version = re.search(r'QU_VERSION "(.*?)"', f.read()).group(1)
+with open(os.path.join(source, "skills/qupdate/SKILL.md")) as f:
+    skill = f.read()
+for name, t in ("README", text), ("skill", skill):
+    if set(re.findall(r"(?:qupdate-|v)(\d+\.\d+\.\d+)", t)) != {version}:
+        sys.exit("the %s names another version than %s" % (name, version))
+text = text.split("## Quick start")[1].split("\n## ")[0]
 blocks = re.findall(r"```(\w+)\n(.*?)```", text, re.S)
 sh = [b for kind, b in blocks if kind == "sh"]
 c = [b for kind, b in blocks if kind == "c"]
@@ -38,6 +46,14 @@ def run(script, cwd, want=0, say=""):
 def put(name, what):
     with open(os.path.join(here, name), "w") as f:
         f.write(what)
+
+
+def build_and_run(program, say):
+    put("teapot.c", program)
+    for made in "teapot", "CMakeFiles/teapot.dir/teapot.c.o":
+        os.unlink(here + "/build/" + made)  # (some makes don't see a change in the same second)
+    run("cmake --build build -j4", here)
+    run("./build/teapot", here, 1, say)
 
 
 try:
@@ -72,9 +88,13 @@ try:
     whole = whole.replace("https:", "http:")  # refused, and nobody is asked
     use = "\nint uses_max[sizeof MAX > 1000 ? 1 : -1];\n"
     for program in ('#include "max.h"\n' + whole + use, whole + '\n#include "max.h"' + use):
-        put("teapot.c", program)
-        run(make, here)
-        run("./build/teapot", here, 1, "no update: options or an address")
+        build_and_run(program, "no update: options or an address")
+    # the code for coding agents
+    run("qupdate keys app_keys.h --c-array APP_KEYS teapot-1.pub", here)
+    main = 'int main(void)\n{\n    FILE *f;\n    return get_update("http://a/b", "1.5", "new", &f) != 0;\n}\n'
+    build_and_run(
+        re.search(r"```c\n(.*?)```", skill, re.S).group(1) + main, "no update: options or"
+    )
     print("the quick start works")
 finally:
     shutil.rmtree(work)

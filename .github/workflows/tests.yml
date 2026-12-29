@@ -33,7 +33,7 @@ jobs:
     container:
       image: debian:trixie
       options: --sysctl net.ipv6.conf.lo.disable_ipv6=0 # ::1, for the tests with a server there
-    timeout-minutes: 20
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +124,13 @@ jobs:
         shell: bash
         if: ${{ !cancelled() }}
       - run: sh tests/tool_test.sh "$PWD/build/Release/qupdate.exe" | tee said && ! grep "left out" said
+        shell: bash
+        if: ${{ !cancelled() }}
+      - name: Has every name in the libraries qu_ in front? (tests/policy.sh, elsewhere)
+        run: |
+          find build -name 'qu*.lib' -print0 | xargs -0 nm -g --defined-only >names
+          [ "$(grep -c ' [A-Z] qu_mbedtls_' names)" -gt 100 ]
+          ! grep -E ' [A-Z] _*(mbedtls|psa|mld|PQCP)' names
         shell: bash
         if: ${{ !cancelled() }}
       - run: sh tests/large_test.sh "$PWD/build/Release/qupdate.exe" "$PWD/build/examples/Release/check_release.exe"

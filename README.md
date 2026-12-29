@@ -76,7 +76,7 @@ cmake_minimum_required(VERSION 3.18)
 project(teapot C)
 include(FetchContent)
 set(QU_BUILD_FETCH ON) # only for downloads, step 5
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG main) # better: a fixed version
+FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v0.1.0)
 FetchContent_MakeAvailable(qupdate)
 add_executable(teapot teapot.c)
 target_link_libraries(teapot PRIVATE qupdate_fetch) # without downloads: qupdate::qupdate
@@ -158,8 +158,9 @@ With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(qupdate URL https://github.com/SkillDoAI/qupdate/archive/refs/tags/v0.1.0.tar.gz
-    URL_HASH SHA256=...) # of that file: shasum -a 256
+FetchContent_Declare(qupdate
+    URL https://github.com/SkillDoAI/qupdate/releases/download/v0.1.0/qupdate-0.1.0.tar.gz
+    URL_HASH SHA256=...) # it is on the page of that release
 FetchContent_MakeAvailable(qupdate)
 target_link_libraries(teapot PRIVATE qupdate::qupdate)
 ```
@@ -275,6 +276,8 @@ up names, so a program with threads should start `qupdate-fetch` instead.
 - [Examples](https://github.com/SkillDoAI/qupdate/tree/main/examples): `fetch_update.c`, `check_release.c`,
   `sign_message.c`, and `release.sh`, a whole release from the first key to the check
 - The programs' own help: run them without arguments
+- For coding agents: [a skill](https://github.com/SkillDoAI/qupdate/blob/main/skills/qupdate/SKILL.md), to copy into the
+  skills folder of yours, such as `~/.claude/skills/qupdate/`
 
 `make docs` writes the public interface as HTML into `build/docs/html`, from the comments in `include/` (needs
 Doxygen; 1.16.1 is the one we use).

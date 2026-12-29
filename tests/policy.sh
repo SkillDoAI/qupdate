@@ -21,7 +21,8 @@ lib=$(dirname "$(find "$prefix" -name libqupdate.a)")
 # What a program can link to is in the headers, or its name says that it is none of its business
 nm -g --defined-only "$lib"/libqu*.a | sed -n 's/^[0-9a-f]* [A-Z] _*\(.*\)/\1/p' | sort -u >names
 [ "$(grep -c '^qu_' names)" -gt 100 ] || bad "no names found in the libraries"
-grep -vE '^qu_(i|mbedtls|psa|mldsa)_' names | while read -r name; do
+# (with a dot in it, it is one of the compiler's own: x86.get_pc_thunk.ax)
+grep -vE '^qu_(i|mbedtls|psa|mldsa)_|\.' names | while read -r name; do
     grep -qE "\\b$name\\(" "$prefix"/include/*.h || echo "$name"
 done >stray
 [ ! -s stray ] || bad "neither in the headers nor marked as internal: $(cat stray)"

@@ -7,7 +7,7 @@ COVERAGE ?= 80 70
 TESTS ?=
 CMAKE ?= cmake
 
-.PHONY: all test sanitize threads hostile coverage policy fuzz docs format format-check install clean help
+.PHONY: all test sanitize threads hostile coverage policy fuzz docs dist format format-check install clean help
 
 all: ## the library, qupdate and qupdate-fetch
 	$(CMAKE) -S . -B $(BUILD) -DQU_BUILD_FETCH=ON $(OPTIONS)
@@ -59,6 +59,12 @@ docs: ## the public interface as HTML, from the headers in include/; needs doxyg
 	    sed -n 's/^#define QU_VERSION \(".*"\).*/PROJECT_NUMBER = \1/p' include/qupdate.h) | doxygen -
 	@grep -nE "\]\([^)]*\)" "$(BUILD)"/docs/html/*.html; [ $$? = 1 ] # 0: a link it left as it was; 2: no pages
 	@echo "$(BUILD)/docs/html/index.html"
+
+V = $(shell sed -n 's/^.define QU_VERSION "\(.*\)".*/\1/p' include/qupdate.h)
+dist: ## the archive of a release, from what is committed; the same bytes each time
+	mkdir -p "$(BUILD)"
+	git archive --format=tar.gz --prefix=qupdate-$V/ -o "$(BUILD)/qupdate-$V.tar.gz" HEAD
+	cd "$(BUILD)" && openssl dgst -sha256 -r qupdate-$V.tar.gz
 
 C_FILES = $(shell git ls-files -co --exclude-standard '*.c' '*.h')
 PY_FILES = $(shell git ls-files -co --exclude-standard '*.py')

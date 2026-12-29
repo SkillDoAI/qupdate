@@ -471,6 +471,8 @@ said 'product a.xc2.x9b2J.xe2.x80.xaeb.x1b.2J$'
     # the lines and nothing behind them, or too much
     ok "$T" tosign --pub one.pub $REL app.tgz
     cp app.tgz.p-256.message app.tgz.old
+    rm -f app.tgz.sig # (app.tgz was changed above)
+    ok "$T" sign --key one.key --pass-file one.txt $REL app.tgz
     cp app.tgz.sig app.tgz.whole
     cp app.tgz.old app.tgz.sig
     no "$T" sign --add --key one.key --pass-file one.txt $REL app.tgz
