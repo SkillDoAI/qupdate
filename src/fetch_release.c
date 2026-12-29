@@ -174,6 +174,7 @@ int qu_fetch_release(const struct qu_fetch_options *o, const char *const *urls, 
         free(sig);
         return QU_FETCH_FILE;
     }
+    qu_i_fetch_lock = fd;
     result = get_signature(o, sig, urls, n, keys, keys_n, r, &written);
     if (result == QU_FETCH_WHOLE)
         result = get_archive(o, urls, n, r, opened);
@@ -184,6 +185,7 @@ int qu_fetch_release(const struct qu_fetch_options *o, const char *const *urls, 
         memset(r->sha256, 0, sizeof r->sha256);
     }
     unlink(locked);
+    qu_i_fetch_lock = -1;
     close(fd);
     free(sig);
     return result;

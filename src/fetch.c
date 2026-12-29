@@ -32,6 +32,7 @@
 #include <unistd.h>
 #include "fetch_http.h"
 #include "qupdate_fetch.h"
+#include "release_file.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wundef" /* (theirs) */
 #include "mbedtls/ctr_drbg.h"
@@ -63,6 +64,7 @@ enum {
 #ifndef QU_FETCH_USER_AGENT
 #define QU_FETCH_USER_AGENT "qupdate"
 #endif
+int qu_i_fetch_lock = -1;
 #define HOPS 8
 #define CONNECT_MS                                                                              \
     8000 /* to connect, and again for the handshake, while another address is left: a dead IPv6 \
@@ -479,7 +481,9 @@ static int lookup(const struct fetch_url *u, struct addr *ad, int max)
         return -X_NET;
     }
     if (!kid) {
-        close(pfd); /* and its lock, should we be killed before it ends */
+        close(pfd); /* and the locks, should we be killed before it ends */
+        if (qu_i_fetch_lock >= 0)
+            close(qu_i_fetch_lock);
         struct addrinfo hints = {.ai_family = fam,
                                  .ai_socktype = SOCK_STREAM,
                                  .ai_flags = AI_NUMERICSERV},

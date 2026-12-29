@@ -954,6 +954,16 @@ def update():
     r = subprocess.run(cmd, capture_output=True)
     ok = r.returncode == 0 and r.stdout == archive and not os.path.exists("new.lock")
     check("an update: and once the first was killed", ok, r)
+    # the same, killed at the name lookup: its child, who lives on for a while, may not keep the lock
+    first = subprocess.Popen([release + "-stuck", *cmd[1:]], stderr=subprocess.DEVNULL)
+    until = time.monotonic() + 10
+    while not os.path.exists("looking") and time.monotonic() < until:
+        time.sleep(0.02)
+    first.kill()
+    first.wait()
+    r = subprocess.run(cmd, capture_output=True)
+    ok = os.path.exists("looking") and r.returncode == 0 and r.stdout == archive
+    check("an update: killed at the name lookup", ok, r)
     # several addresses
     two = {"/b.sig": sig, "/b": archive}
     run("the second has it", 0, ["/a.sig", "/b.sig", "/a", "/b"], two, "/a", "/b")

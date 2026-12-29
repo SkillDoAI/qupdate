@@ -11,6 +11,19 @@
 #include "../src/release_file.c"
 #endif
 
+#ifdef STUCK /* the library finds this one first */
+#include <netdb.h>
+#include <unistd.h>
+int getaddrinfo(const char *host, const char *port, const struct addrinfo *hints,
+                struct addrinfo **res)
+{
+    (void)host, (void)port, (void)hints, (void)res;
+    fclose(fopen("looking", "w"));
+    sleep(10);
+    _exit(1);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     static unsigned char keys[QU_KEYS_MAX], b[4096];

@@ -12,4 +12,7 @@ int qu_i_release_read(const char *sig_file, const void *keys, size_t keys_n, uin
                       struct qu_release *r);
 /* The download r describes, open at its beginning */
 int qu_i_archive_open(const char *file, const struct qu_release *r, FILE **opened);
+
+extern int qu_i_fetch_lock; /* fetch.c: what qu_fetch_release has open meanwhile, or -1 */
+
 #endif
