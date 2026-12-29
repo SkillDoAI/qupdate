@@ -8,7 +8,10 @@
 set -eu
 tag=$(python3 .github/release.py tag)
 all=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | "\(.draft) \(.tag_name) \(.id)"')
-echo "$all" | grep -q '^false v' || { echo "no release at all? Nothing is touched"; exit 1; }
+echo "$all" | grep -q '^false v' || {
+    echo "no release at all? Nothing is touched"
+    exit 1
+}
 if echo "$all" | grep -q "^false $tag "; then
     exit 0
 fi
