@@ -286,6 +286,25 @@ def in_a_row(job):
     return None
 
 
+def odd_signatures():
+    """--add to a .sig that is no good: refused, and it stays as it is"""
+    sig, wrong = BEFORE["noted.sig"], []
+    first = 14 + int.from_bytes(sig[18:22], "big")  # its first record, now with 3 bytes in it
+    short = sig[8:18] + (3).to_bytes(4, "big") + sig[22:25] + sig[8 + first :]
+    for what, odd in (
+        ("damaged", b"QUS1" + (8 + len(short)).to_bytes(4, "big") + short),
+        ("too large", b"x" * 65600),
+    ):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(base, d, dirs_exist_ok=True)
+            with open(d + "/noted.sig", "wb") as f:
+                f.write(odd)
+            r = run(good, WORK["add to a file's"][0], d)
+            if r.returncode != 1 or what not in r.stderr.decode() or read(d, "noted.sig") != odd:
+                wrong.append((what, r))
+    return wrong
+
+
 def closed_streams():
     """Started without stdin, stdout or stderr, and nothing can be opened in their place"""
     wrong = []
@@ -454,9 +473,9 @@ for hit, wrong in memory:
     for w in wrong[:3]:
         print("FAIL no memory,", w)
 print("no memory in the library: %d times" % sum(hit for hit, _ in memory))
-for w in closed_streams():
+for w in closed_streams() + odd_signatures():
     failed.append(w)
-    print("FAIL without a stream:", w)
+    print("FAIL without a stream, or with an odd signature:", w)
 for w in waiting:
     if w.result() is not True:
         failed.append(w)
