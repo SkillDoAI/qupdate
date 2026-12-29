@@ -1,11 +1,12 @@
 #!/bin/sh
-# release.sh [BUILD] - a release from the first key to the check on the user's machine, in a scratch
-# folder. BUILD: where qupdate was built.
+# release.sh [BUILD [CHECK]] - a release from the first key to the check on the user's machine, in a
+# scratch folder. BUILD: where qupdate was built. CHECK: the whole path of check_release.
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI
 set -eu
 build=$(cd "${1:-build}" && pwd)
+program=${2:-$build/examples/check_release}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir"
@@ -21,7 +22,7 @@ echo "imagine an archive" >teapot-1.4.tar.gz
 "$build/qupdate" sign --key teapot-1.key --release teapot 1.4 linux-x64 teapot-1.4.tar.gz
 "$build/qupdate" verify --pub teapot-1.pub --release teapot 1.4 linux-x64 teapot-1.4.tar.gz
 
-check() { "$build/examples/check_release" teapot "$1" linux-x64 "$2" "$3" trusted.bin; }
+check() { "$program" teapot "$1" linux-x64 "$2" "$3" trusted.bin; }
 
 # 1 is "refused"; anything else would be a crash, or a mistake in this script
 refused() {

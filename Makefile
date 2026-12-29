@@ -33,7 +33,7 @@ hostile: ## the downloader against hostile servers: Linux, as root in a containe
 
 # %c: counts while it runs, for the programs that are killed
 COUNT = -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-O1 -fcoverage-mapping \
-    -fprofile-instr-generate=$(CURDIR)/$(1)/runs/%p-%m%c.profraw \
+    -fprofile-instr-generate=$(abspath $(1))/runs/%p-%m%c.profraw \
     $(if $(filter Linux,$(shell uname)),-mllvm -runtime-counter-relocation)"
 coverage: ## the lines that no test runs; COVERAGE: percent of lines and branches there must be. CC=clang. HOSTILE=1: with "hostile"
 	mkdir -p $(BUILD)-coverage $(BUILD)-coverage-hostile
@@ -45,13 +45,13 @@ coverage: ## the lines that no test runs; COVERAGE: percent of lines and branche
 	python3 tests/coverage.py $(COVERAGE) $(BUILD)-coverage $(if $(HOSTILE),$(BUILD)-coverage-hostile)
 
 policy: all ## is the library, as installed, as strict as it should be?
-	DESTDIR=$(CURDIR)/$(BUILD)/installed $(CMAKE) --install $(BUILD) --prefix /usr >/dev/null
+	DESTDIR=$(abspath $(BUILD))/installed $(CMAKE) --install $(BUILD) --prefix /usr >/dev/null
 	sh tests/policy.sh $(BUILD)/installed/usr $(BUILD) "$${CC:-cc}"
 
 fuzz: ## guided fuzzing for SECONDS (60) with JOBS (4); needs CC=clang with libFuzzer
 	$(CMAKE) -S . -B $(BUILD)-fuzz -DQU_BUILD_FUZZ=ON -DQU_BUILD_FETCH=ON $(OPTIONS)
 	$(CMAKE) --build $(BUILD)-fuzz -j$(JOBS) --target guided qupdate-tool
-	cd $(BUILD)-fuzz && sh ../tests/guided.sh $$PWD/qupdate $$PWD/tests/guided $(SECONDS) $(JOBS)
+	cd $(BUILD)-fuzz && sh "$(CURDIR)/tests/guided.sh" $$PWD/qupdate $$PWD/tests/guided $(SECONDS) $(JOBS)
 
 docs: ## the public interface as HTML, from the headers in include/; needs doxygen
 	mkdir -p "$(BUILD)"

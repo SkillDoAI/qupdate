@@ -31,7 +31,7 @@ def find_openssl():
             )
             if m and (int(m[1]), int(m[2])) >= (3, 4):
                 return p
-    print("skipped: needs the program openssl, 3.4 or later (OPENSSL=path)")
+    print("left out: needs the program openssl, 3.4 or later (OPENSSL=path)")
     sys.exit(77)
 
 
@@ -843,7 +843,7 @@ def update():
     changed = bytes([archive[0] ^ 1]) + archive[1:]
     good = {"/app.sig": sig, "/app": archive}
     huge = {"/app.sig": contents("huge.sig")}
-    names = ("new", "new.part", "new.sig", "new.sig.part")
+    names = ("new", "new.part", "new.sig", "new.sig.part", "new.lock")
 
     def run(
         what,
@@ -876,9 +876,13 @@ def update():
         )
         # handed out is the right file or nothing, and nothing wrong is left lying there
         left = {f: contents(f) for f in names if os.path.exists(f)}
+        if how and how.get("QU_FAULT_CALL") in ("flock", "fstat", "unlink"):
+            left.pop("new.lock", None)  # (empty, and in nobody's way)
         ok = r.stdout == (b"" if r.returncode else archive)
         if r.returncode:
-            ok = ok and "new.sig" not in left and left.get("new", archive) == archive
+            ok = (
+                ok and not {"new.sig", "new.lock"} & {*left} and left.get("new", archive) == archive
+            )
         else:
             ok = ok and left == {"new": archive, "new.sig": files.get("/app.sig", sig)}
         if asked is not None:
@@ -932,6 +936,24 @@ def update():
             r.returncode == want and old == (b"of an earlier run",) * 2,
             r,
         )
+    # a second one for the same file, while the first is at it: gives up and touches nothing
+    Store.files, Store.asked, Store.hold = good, [], {"/app": 500}
+    Store.held.clear()
+    for f in names:
+        if os.path.exists(f):
+            os.unlink(f)
+    cmd = [release, "good.pem", "ours.keys", "1.1", "0", "https://localhost:%d/app" % s.server_port]
+    first = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    held = Store.held.wait(10)
+    r = subprocess.run(cmd, capture_output=True)
+    ok = held and r.returncode == 8 and Store.asked == both and contents("new.sig") == sig
+    check("an update: a second one meanwhile", ok, (held, r, Store.asked, contents("new.sig")))
+    first.kill()
+    first.wait()
+    Store.asked = []
+    r = subprocess.run(cmd, capture_output=True)
+    ok = r.returncode == 0 and r.stdout == archive and not os.path.exists("new.lock")
+    check("an update: and once the first was killed", ok, r)
     # several addresses
     two = {"/b.sig": sig, "/b": archive}
     run("the second has it", 0, ["/a.sig", "/b.sig", "/a", "/b"], two, "/a", "/b")
@@ -984,18 +1006,18 @@ def update():
     # each call of the library's own part fails once
     calls = run("counted", 0, None, good, how={"QU_FAULT": "-1"}).stderr.decode()
     calls = [c.split("]")[0] for c in calls.split("[calls: ")[1:]]
-    seen = 0
+    seen, late = 0, ("close", "fclose", "unlink")  # (late: all is done by then)
     for call in sorted(set(calls)):
         for i in range(calls.count(call)):
             how = {"QU_FAULT": str(i + 1), "QU_FAULT_CALL": call}
             what = "%s number %d fails" % (call, i + 1)
-            r = run(what, 0 if call == "fclose" else None, None, good, how=how)
+            r = run(what, 0 if call in late else None, None, good, how=how)
             check(what + ": it did", b"[fault: " in r.stderr, r)
-            check(what + ": not good", call == "fclose" or r.returncode in (8, 103), r)
+            check(what + ": not good", call in late or r.returncode in (8, 103), r)
             seen += 1
     check(
         "the calls that can fail",
-        seen >= 10 and {"fopen", "fread", "fseek", "malloc"} <= {*calls},
+        seen >= 10 and {"fopen", "fread", "fseek", "malloc", "open", "flock", "fstat"} <= {*calls},
         calls,
     )
 
@@ -1368,7 +1390,7 @@ def faults():
             if resume:
                 with open(p + ".part", "wb") as f:
                     f.write(begun)
-                os.chmod(p + ".part", 0o666 if open_to_all else 0o600)
+                os.chmod(p + ".part", 0o666 if open_to_all else 0o644)
                 cmd.append("--resume")
             env = dict(os.environ, QU_FAULT=str(n), QU_FAULT_AS=how, QU_FAULT_CALL=call)
             r = subprocess.run([faulty, *cmd, *urls], capture_output=True, env=env, timeout=60)
@@ -1381,6 +1403,8 @@ def faults():
             fault = fault and fault[1].decode()
             if r.returncode == 0 and (whole != BODY or part is not None):
                 wrong.append("said it was done, and it isn't")
+            if whole is not None and os.stat(p).st_mode & 0o77:
+                wrong.append("a file that others can read")
             if r.returncode and whole is not None:
                 wrong.append("exit %d with a file" % r.returncode)
             if not 0 <= r.returncode < 10:

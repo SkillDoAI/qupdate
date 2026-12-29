@@ -53,8 +53,8 @@ only what it was built with. Once `app-1` is lost, those that don't know `app-2`
 ## Each release
 
 ```sh
-qupdate sign --key app-1.key --release app 1.5 linux-x64 app-1.5-linux-x64.tar.gz
-qupdate verify --pub app-1.pub --release app 1.5 linux-x64 app-1.5-linux-x64.tar.gz
+qupdate sign --key app-1.key --release app 1.5 linux-x64 app-1.5-linux-x64   # the program itself
+qupdate verify --pub app-1.pub --release app 1.5 linux-x64 app-1.5-linux-x64
 ```
 
 Upload the file and its `.sig` side by side, then change the page that names the newest version. Product, version and
@@ -89,10 +89,10 @@ Around it, in this order:
 2. **Folder:** find the running program (`/proc/self/exe`; `_NSGetExecutablePath` on macOS), resolve links with
    `realpath`, and `mkdtemp` beside it, so that `rename` stays on one disk.
 3. **`get_update`.** Print the result; there is no other way to learn why it refused.
-4. **Install:** copy from `f` into a new file in that folder, set its mode, `fsync`, `rename` it over the program. Look
-   at every result, `fclose` too. Don't open the downloaded name again. A program that runs can be renamed over on
-   Linux and macOS, not written into.
-5. **Clean up:** the file and its `.sig` are yours to delete, and a `.part` after a failure.
+4. **Install:** copy from `f` into a new file in that folder, set its mode, `fsync`, `rename` it over the program. If you
+   signed an archive, unpack the program from `f` instead: qupdate doesn't. Look at every result, `fclose` too. Don't
+   open the downloaded name again. A program that runs can be renamed over on Linux and macOS, not written into.
+5. **Clean up:** the file and its `.sig` are yours to delete; after a failure also `path.part` and `path.sig.part`.
 
 A download may take 600 seconds in all and 20 without a byte: set `.seconds` and `.idle_seconds` for large files.
 Files 0, 1 and 2 must be open. Ignore `SIGXFSZ`, or a limit for file sizes ends the program. Messages go to stderr with `.name`

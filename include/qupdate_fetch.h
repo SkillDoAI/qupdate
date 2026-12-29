@@ -84,8 +84,10 @@ QU_MUST_CHECK int qu_fetch(const struct qu_fetch_options *options, const char *c
  * written to options->file, and the signature to that name with .sig: a new name in a folder that
  * only your program can write to, not the installed program. Both are yours to delete afterwards.
  * What turns out to be wrong is deleted here; a file of that name from an earlier run may stay.
- * With resume, a file that is wrong is fetched once more from its beginning. The times are for each
- * download, not for all together.
+ * While it runs there is an empty file.lock too, and a second call for the same file, in any
+ * program, gives up at once with QU_FETCH_FILE. If the program is killed it stays, and doesn't
+ * matter. With resume, a file that is wrong is fetched once more from its beginning. The times are
+ * for each download, not for all together.
  *
  * If no address has it, the answer is the highest of theirs, about the signature if none was good.
  * Trouble with a file here ends it at once. Out of memory is QU_FETCH_REFUSED + QU_CANNOT_CHECK.

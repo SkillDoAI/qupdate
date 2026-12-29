@@ -17,7 +17,7 @@
 
 #define QU_MLDSA65_SECRET 4032
 
-/* memory.c. qu_i_nomem is set when there was none. */
+/* memory.c. qu_i_nomem is set when there was none (in sign.c also: no random numbers). */
 extern QU_THREAD_LOCAL int qu_i_nomem;
 void *qu_i_calloc(size_t n, size_t size);
 void qu_i_free(void *p);

@@ -13,6 +13,9 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/pkcs5.h>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 #if defined QU_REQUIRE_P256_ONLY
 enum { P256 = 1, MLDSA = 0 };
@@ -1514,6 +1517,29 @@ static void test_files(void)
     CHECK(!strcmp(qu_result_text(QU_TOO_LARGE), "too large"));
 }
 
+#ifndef _WIN32
+/* No file can be opened, so there are no random numbers (but on Linux): the key isn't at fault */
+static void test_no_random(void)
+{
+    struct rlimit was, none;
+    struct qu_key *k;
+    int r;
+    EQ(getrlimit(RLIMIT_NOFILE, &was), 0);
+    none = was;
+    none.rlim_cur = 0;
+    EQ(setrlimit(RLIMIT_NOFILE, &none), 0);
+    r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+    EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
+#ifdef __linux__
+    EQ(r, 0);
+#else
+    EQ(r, QU_SIGN_FAILED);
+#endif
+    CHECK(!r == (k != NULL));
+    qu_key_close(k);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc < 1 || snprintf(scratch[0], sizeof scratch[0], "%s.0", argv[0]) >= 1000 ||
@@ -1545,6 +1571,9 @@ int main(int argc, char **argv)
     test_texts();
     test_secret(secret, &secret_n);
     test_sign_limits();
+#ifndef _WIN32
+    test_no_random();
+#endif
 #ifdef QU_TEST_NOMEM
     test_no_memory_signing(secret, secret_n);
 #endif

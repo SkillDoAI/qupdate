@@ -1,6 +1,6 @@
 #!/bin/sh
 # all_ran.sh BUILD [no-openssl | windows] - did every one of these tests run in BUILD, to the end? One that was never
-# set up, or skipped for want of a program, doesn't make ctest fail.
+# set up, or skipped for want of a program (it says "left out"), doesn't make ctest fail.
 #
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI

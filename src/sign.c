@@ -99,8 +99,11 @@ int qu_i_random(uint8_t *out, size_t n)
 
 static int rng(void *p, unsigned char *out, size_t n)
 {
+    const int r = qu_i_random(out, n);
     (void)p;
-    return qu_i_random(out, n);
+    if (r)
+        qu_i_nomem = 1; /* wanting too: what was being checked isn't at fault */
+    return r;
 }
 
 const char *qu_sign_error_text(int e)

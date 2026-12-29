@@ -114,7 +114,7 @@ trusted keys from a file, which `qupdate keys trusted.bin teapot-1.pub teapot-2.
 
 ## Good to know
 
-Product, version and platform are any text you like. Your program fills them in from what it asked for,
+Product, version and platform are any text of 1 to 128 bytes without control characters. Your program fills them in from what it asked for,
 never from what it got, so a good signature for something else doesn't fit. To sign something of your
 own instead, such as a list of files and their hashes, leave out `--release` and use `qu_check`.
 
@@ -244,7 +244,8 @@ gives up at `--max` bytes, after `--time` seconds in all and after `--idle` seco
   redirects to, gets a `GET`, and on some devices that alone does something.
 - Certificates that were withdrawn early (revoked) are not recognised. An authority that is limited to certain names,
   the trusted one too, or to other uses than servers, is refused, since the limit isn't checked.
-- One download at a time into the same file; a second one gives up at once.
+- One download at a time into the same file; a second one gives up at once. `qu_fetch_release` keeps an empty
+  `FILE.lock` for that until it is done, checking included.
 - `--resume` goes on from what is there, which may be the start of another file. (It starts afresh if others can
   write to `FILE.part`, as on a FAT disk mounted for everybody.) If the check then fails, fetch once
   more without it.
@@ -258,7 +259,8 @@ gives up at `--max` bytes, after `--time` seconds in all and after `--idle` seco
   any time.
 - `QU_FETCH_NO_CERTIFICATE_CHECK`, when building, takes any server's certificate, always. It is for machines whose
   clock or list of authorities can't be relied on. Such a build says so on every run and refuses `--ca-file`.
-  Use it only if everything downloaded is checked with `qu_check` or `qu_release_check` before use. Anyone on
+  Use it only if everything downloaded is checked before use, the file itself and not only its `.sig`:
+  `qu_release_open` and `qu_fetch_release` do both, after `qu_release_check` comes `qu_release_matches`. Anyone on
   the way can then see and change what is sent. The same goes for `--any-certificate`.
 - A good certificate says who sent a file, not that it is right. Always check the signature too.
 

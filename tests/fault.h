@@ -31,9 +31,11 @@
 #include <time.h>
 #include <unistd.h>
 
-static FILE *fault_file;
-static long fault_calls, fault_at;
-static char fault_as[8] = "error", fault_only[16];
+/* (weak: one of each for a program of several files) */
+#define FAULT_ONE __attribute__((weak))
+FAULT_ONE FILE *fault_file;
+FAULT_ONE long fault_calls, fault_at;
+FAULT_ONE char fault_as[8] = "error", fault_only[16];
 /* Before main, which may empty the environment */
 __attribute__((constructor)) static void fault_begin(void)
 {

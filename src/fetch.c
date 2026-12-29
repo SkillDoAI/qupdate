@@ -263,7 +263,8 @@ static int part_open(void)
                 break;
             continue;
         }
-        if (!fresh && (!resume || part_loose(&st) || st.st_uid != geteuid())) {
+        /* (it may have been anybody's to read: that ends here, or the file does) */
+        if (!fresh && (!resume || part_loose(&st) || st.st_uid != geteuid() || fchmod(fd, 0600))) {
             n = unlink(part);
             close(fd);
             if (n)
@@ -276,7 +277,6 @@ static int part_open(void)
         } /* (its size, now that nobody else writes) */
         pfd = fd;
         have = kept = size = (uint64_t)st.st_size;
-        (void)fchmod(pfd, 0600); /* it may have been anybody's to read */
         return have > max_bytes ? part_cut(0) : 0;
     }
     fprintf(stderr, "%s: cannot write %s\n", who, part);
