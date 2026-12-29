@@ -97,7 +97,7 @@ jobs:
           mkdir qu && tar -xzf qu.tar.gz -C qu --strip-components=1
           cmake -S qu -B qu/build -DQU_BUILD_TESTS=OFF && cmake --build qu/build -j4
         env:
-          QU_URL: https://github.com/SkillDoAI/qupdate/releases/download/v0.1.0/qupdate-0.1.0.tar.gz
+          QU_URL: https://github.com/SkillDoAI/qupdate/releases/download/v0.1.1/qupdate-0.1.1.tar.gz
           QU_SHA256: "..." # it is on the page of that release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
