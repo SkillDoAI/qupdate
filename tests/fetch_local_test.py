@@ -961,6 +961,18 @@ def update():
     r = subprocess.run(cmd, capture_output=True, umask=0o777)
     ok = r.returncode == 0 and r.stdout == archive and os.stat("new").st_mode & 0o777 == 0o600
     check("an update: with a umask that takes everything", ok, r)
+    # a lock that is another file's second name: that file stays as it is
+    with open("another", "w") as f:
+        f.write("another")
+    os.chmod("another", 0o644)
+    os.link("another", "new.lock")
+    r = subprocess.run(cmd, capture_output=True)
+    with open("another") as f:
+        ok = f.read() == "another" and os.stat("another").st_mode & 0o777 == 0o644
+    check(
+        "an update: its lock is another file", ok and r.returncode == 0 and r.stdout == archive, r
+    )
+    os.unlink("another")
     # the same, killed at the name lookup: its child, who lives on for a while, may not keep the lock
     first = subprocess.Popen([release + "-stuck", *cmd[1:]], stderr=subprocess.DEVNULL)
     until = time.monotonic() + 10
