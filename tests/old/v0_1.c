@@ -5,6 +5,8 @@
  * doesn't either. A MAJOR version that breaks it on purpose retires it. What is new gets a file of
  * its own, with the next version.
  *
+ * 0.2.0 took .any_port away: any port is taken now.
+ *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  */
@@ -245,7 +247,6 @@ static void download(void)
                                  .idle_seconds = 1,
                                  .ip = 4,
                                  .ca_file = NULL,
-                                 .any_port = 0,
                                  .any_address = 0,
                                  .name = "old program",
                                  .any_certificate = 0};

@@ -246,7 +246,8 @@ static void test_options(void)
 {
     static char deep[PATH_MAX + 8];
     const struct qu_fetch_options good = {.file = "unit", .max_bytes = 1, .seconds = 1};
-    static const char *const url[] = {"https://a.test/x"}, *const other[] = {"https://a.test:444/"},
+    static const char *const url[] = {"https://a.test/x"},
+                             *const other[] = {"https://a.test:65536/"},
                              *const bad[] = {"http://a.test/"};
     struct qu_fetch_options o = good;
 #define USAGE(change, urls, n)                     \

@@ -103,7 +103,7 @@ its `if`, with an address of yours. It fetches the signature, checks it, fetches
     }
 ```
 
-To try that with a server on your own machine, also set `.any_address = 1, .any_port = 1, .any_certificate = 1`: without
+To try that with a server on your own machine, also set `.any_address = 1, .any_certificate = 1`: without
 them it takes only public https servers with a good certificate. The signature is checked all the same.
 
 Install from `f`. Don't open the name again: it may be another file by then. Both work for files of any size.
@@ -236,10 +236,10 @@ gives up at `--max` bytes, after `--time` seconds in all and after `--idle` seco
 - The server's certificate must be good, by the system's authorities or those in `--ca-file`. On a Mac these are
   in `/etc/ssl/cert.pem`, which lacks a few newer ones that Safari knows: try your server there once. `--any-certificate`
   (or `-k`, as in curl) takes any, for example of a server at home that made its own.
-- It connects to port 443 of public internet addresses only, also after a redirect, so that a server can't
-  send it to your router or printer. `--any-port` and `--any-address` lift that. One it can't recognise is
-  your router's own outside address.
-- With these three it goes anywhere: `--any-address --any-port --any-certificate`. A changed file is still refused by
+- The port is the one in the address, `https://example.com:8443/...`; without one it is 443.
+- It connects to public internet addresses only, also after a redirect, so that a server can't send it to your
+  router or printer. `--any-address` lifts that. One it can't recognise is your router's own outside address.
+- With these two it goes anywhere: `--any-address --any-certificate`. A changed file is still refused by
   the signature check. What the signature can't undo is the request itself: the address you gave, or one it
   redirects to, gets a `GET`, and on some devices that alone does something.
 - Certificates that were withdrawn early (revoked) are not recognised. An authority that is limited to certain names,

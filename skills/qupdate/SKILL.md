@@ -100,7 +100,7 @@ before them; that can't be turned off.
 
 ## Trying it at home
 
-A server on your own machine needs `.any_address = 1, .any_port = 1`, and `.any_certificate = 1` or `.ca_file`. Tie them
+A server on your own machine needs `.any_address = 1`, and `.any_certificate = 1` or `.ca_file`. Tie them
 to a test switch. It is always https; the signature is checked all the same. Try these, each must leave the
 old program as it is: one byte changed, no `.sig`, another version's file under the new name, a lower version, another key.
 
@@ -112,7 +112,7 @@ old program as it is: one byte changed, no `.sig`, another version's file under 
 | not signed by a trusted key | built with another `app_keys.h`; or signed with a key that isn't in it |
 | the signature can't be checked here | a kind is missing (`newkey --only`, another `QU_REQUIRE`), or the trusted keys are damaged |
 | damaged, or not what was signed | the file changed after signing (stripped, packed again); a proxy or an old cached copy |
-| options or an address that can't be used | a port other than 443 without `.any_port`; not https; no `.max_bytes` |
+| options or an address that can't be used | not https; no `.max_bytes` |
 | no connection | an address at home without `.any_address` |
 
 Never answer a refusal by weakening the check. `--resume` or `.resume` after a break may have the wrong start; `qu_fetch`

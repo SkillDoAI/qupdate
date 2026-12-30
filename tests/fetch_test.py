@@ -175,6 +175,7 @@ class Run:
         os.mkdir(s.dir)
         s.out = s.dir + "/file"
         s.runs = 0
+        s.port_too = None  # that this run may ask for beside the usual one
 
     def port(s, tag):
         p = F.PORT.get(tag, 8441) if s.prog == "t" else 443
@@ -334,7 +335,7 @@ class Run:
                 s.bad("headers sent:", h)
             if "range" in h and not resume:
                 s.bad("Range without --resume")
-            if port != ("" if p == 443 else str(p)):
+            if port not in ("" if p == 443 else str(p), s.port_too):
                 s.bad("Host:", r["host"])
             if r["tls"] not in ("TLSv1.2", "TLSv1.3"):
                 s.bad(r["tls"])
@@ -568,16 +569,19 @@ else:
 
     @case("redirect to another port", "n")
     def _(r):
-        r.go("@pages/to/%s.pages.test:8441" % r.id)
-        r.expect(4)
-        asked("/to/%s.pages.test:8441" % r.id)(r)
+        r.port_too, to = str(F.OTHER), "%s.pages.test:%d" % (r.id, F.OTHER)
+        r.go("@pages/to/" + to)
+        r.expect(0)
+        if [x["host"] for x in r.log()] != ["%s.pages.test" % r.id, to]:
+            r.bad("asked", [x["host"] for x in r.log()])
 
     @case("another port on the command line", "n")
     def _(r):
-        r.go("https://%s.pages.test:8441/dl/latest.head" % r.id)
-        r.expect(1)
-        if r.log():
-            r.bad("connected")
+        r.port_too, at = str(F.OTHER), "%s.pages.test:%d" % (r.id, F.OTHER)
+        r.go("https://%s/dl/latest.head" % at)
+        r.expect(0)
+        if [x["host"] for x in r.log()] != [at]:
+            r.bad("asked", [x["host"] for x in r.log()])
 
     for n, loc, c in F.BAD_LOC:
 
