@@ -38,7 +38,7 @@ int main(int argc, char **argv)
     n = (fread)(keys, 1, sizeof keys, f);
     (fclose)(f);
     o.ca_file = argv[1];
-    o.any_address = o.any_port = 1; /* (a server on this machine) */
+    o.any_address = 1; /* (a server on this machine) */
     r.version = argv[3];
     o.resume = atoi(argv[4]);
     if (argc > 6) /* (its own name is the other one tried) */

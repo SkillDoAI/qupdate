@@ -211,7 +211,7 @@ static int update(const char *ca_file, const char *version, char **urls, int n)
 
     if (!is_version(version) || strlen(version) >= VERSION_BYTES)
         return 2;
-    o.any_address = o.any_port = 1; /* (servers on this machine) */
+    o.any_address = 1; /* (servers on this machine) */
     app = load("app", ARCHIVE_MAX, &app_n);
     if (!app)
         return 90;

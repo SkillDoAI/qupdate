@@ -112,7 +112,7 @@ done
 if [ ! -s port ] || ! kill -0 $server 2>/dev/null; then bad "the test's own server didn't start: $(cat server.said)"; fi
 for ca in good bad; do
     result=0
-    "$prefix/bin/qupdate-fetch" --out got.$ca --max 1000 --any-port --any-address --ca-file $ca.pem \
+    "$prefix/bin/qupdate-fetch" --out got.$ca --max 1000 --any-address --ca-file $ca.pem \
         "https://127.0.0.1:$(cat port)/app" 2>said || result=$?
     case $ca$result in
         good0) cmp -s app got.good || bad "qupdate-fetch brought another file" ;;

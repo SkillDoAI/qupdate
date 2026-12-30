@@ -82,17 +82,13 @@ int main(int argc, char **argv)
         } else if (!strcmp(a, "--ca-file") && next) {
             twice = !!o.ca_file;
             o.ca_file = argv[++i];
-        } else if (!strcmp(a, "--any-port"))
-            o.any_port = 1;
-        else if (!strcmp(a, "--any-address"))
+        } else if (!strcmp(a, "--any-address"))
             o.any_address = 1;
         else if (!strcmp(a, "--any-certificate") || !strcmp(a, "-k"))
             o.any_certificate = 1;
 #ifdef QU_FETCH_TEST
-        else if (!strcmp(a, "--allow-local")) {
-            o.any_port = 1;
+        else if (!strcmp(a, "--allow-local"))
             o.any_address = 2;
-        }
 #endif
         else
             break;
@@ -104,8 +100,8 @@ int main(int argc, char **argv)
     if (r == QU_FETCH_USAGE)
         fprintf(stderr,
                 "usage: " QU_FETCH_PROGRAM " --out FILE --max BYTES [--resume] [--time SECONDS]"
-                " [--idle SECONDS] [-6|-4]\n    [--ca-file PEM] [--any-port] [--any-address] "
+                " [--idle SECONDS] [-6|-4]\n    [--ca-file PEM] [--any-address] "
                 "[--any-certificate|-k]"
-                " https://HOST/PATH...\n" CERTIFICATES);
+                " https://HOST[:PORT]/PATH...\n" CERTIFICATES);
     return r;
 }

@@ -17,7 +17,7 @@ int main(int argc, char **argv)
     if (argc != 3)
         return 2;
     url[0] = argv[1];
-    any.any_address = any.any_port = 1;
+    any.any_address = 1;
     ca = any;
     any.any_certificate = 1;
     ca.ca_file = argv[2];

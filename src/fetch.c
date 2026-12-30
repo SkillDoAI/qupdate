@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
  *
- * A server can send us anywhere with a redirect. So connections go to port 443 of public addresses
- * only (may_connect, asked about the address that connect() gets), and to none of this machine's
+ * A server can send us anywhere with a redirect. So connections go to public addresses only, on any
+ * port (may_connect, asked about the address that connect() gets), and to none of this machine's
  * own networks: with IPv6 the printer next door has a public address too. What is left: the
  * router's own outside IPv4 address, which nothing here can know. Sent: GET, Host, User-Agent,
  * Accept, Connection and Range, nothing about the machine. Messages name hosts and paths, never a
@@ -76,8 +76,7 @@ static uint64_t max_bytes, size, /* of FILE.part, never above max_bytes */
     have,                        /* so much of it is what this address has sent, or goes on from */
     kept,                        /* and so much is from before this run */
     base;                        /* where this address began to write */
-static int resume, fam, any_port, any_addr, any_cert, pfd,
-    wrote, /* this address put bytes into FILE.part */
+static int resume, fam, any_addr, any_cert, pfd, wrote, /* this address put bytes into FILE.part */
     whole; /* and all of the file is in it, on the disk */
 static int64_t t_end, idle_ms;
 static const char *who, *ca_file;
@@ -455,10 +454,6 @@ static int may_connect(const struct sockaddr *sa)
 #endif
     return any_addr || (fetch_addr_ok(sa) && !ours(sa));
 }
-static int port_ok(const struct fetch_url *u)
-{
-    return u->port == 443 || any_port;
-}
 /* The name's addresses, asked for in a child: getaddrinfo knows no deadline of ours, a child can be
  * ended. They come back through a pipe; how many, or minus an exit code. */
 struct addr {
@@ -783,7 +778,7 @@ static int one(const struct fetch_url *u, struct fetch_url *next, int afresh)
     case 303:
     case 307:
     case 308:
-        if (!h.has_loc || fetch_url_join(u, h.loc, next) || !port_ok(next)) {
+        if (!h.has_loc || fetch_url_join(u, h.loc, next)) {
             say(u, "%d to an address that is not followed", h.status);
             rc = X_ANSWER;
         } else {
@@ -1034,7 +1029,6 @@ int qu_fetch(const struct qu_fetch_options *o, const char *const *urls, int n)
     if (o->ip && o->ip != 4 && o->ip != 6)
         return X_USAGE;
     fam = o->ip == 4 ? AF_INET : o->ip == 6 ? AF_INET6 : AF_UNSPEC;
-    any_port = o->any_port;
     any_addr = o->any_address;
     any_cert = o->any_certificate;
     have = 0;
@@ -1047,7 +1041,7 @@ int qu_fetch(const struct qu_fetch_options *o, const char *const *urls, int n)
         o->seconds > QU_FETCH_SECONDS_MAX || o->idle_seconds > QU_FETCH_SECONDS_MAX)
         return X_USAGE;
     for (int i = 0; i < n; i++)
-        if (fetch_url_parse(urls[i], &u) || !port_ok(&u))
+        if (fetch_url_parse(urls[i], &u))
             return X_USAGE;
 #ifdef QU_FETCH_NO_CERTIFICATE_CHECK
     if (ca_file) {

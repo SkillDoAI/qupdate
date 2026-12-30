@@ -654,10 +654,13 @@ def options():
         if got:
             os.unlink("opt")
 
-    any_, usage = ("--any-port", "--any-address"), b"usage: "
+    any_, usage = ("--any-address",), b"usage: "
+    other = serve("fine", ssl.TLSVersion.TLSv1_3)  # on another port
+    to_other = "https://%s/to/localhost:%d/" % (at, other.server_port)
     run(0, *out, *any_, *ca_file, "--time", "20", "--idle", "9", "-4", url)
-    run(1, *out, *ca_file, url)  # another port than 443
-    run(2, *out, *ca_file, "--any-port", url)  # this machine
+    run(0, *out, *any_, *ca_file, to_other)
+    run(2, *out, *ca_file, url, said=b"not a public address")  # this machine; any port
+    run(1, *out, *any_, *ca_file, "--any-port", url, said=usage)  # there was one until 0.1.1
     if has_ipv6():
         six = serve("six", ssl.TLSVersion.TLSv1_3, six=True)
         url6 = "https://[::1]:%d/" % six.server_port

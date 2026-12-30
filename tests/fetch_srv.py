@@ -7,8 +7,8 @@ fetch_test.py; by hand it listens on 127.0.0.1 and ::1 and prints its addresses:
 The test certificates and their keys are made at every start, in a folder under /tmp (make_certs): none of them is in git.
 A host name may start with a label of its own (t12.pages.test): what it asked for is kept under that label, so that
 many programs can be tested at once. Python's own library only.
-The test program (t...) finds each server at its own port on this machine. The normal program may use port 443 only
-and no address of this machine: for it each server has an address of its own (ADDR4, ADDR6), port 443, and one
+The test program (t...) finds each server at its own port on this machine. The normal program may use
+no address of this machine: for it each server has an address of its own (ADDR4, ADDR6), ports 443 and OTHER, and one
 listener for all of them looks at the address that was called (only in fetch_test.py's network, where all are here).
 """
 
@@ -28,6 +28,7 @@ OWN4, OWN6 = (
     "2606:2800:221:1::34",
 )  # the test machine's own addresses, a /24 and a /64: nothing near them may be called
 PEER4, PEER6 = "93.184.231.1", "2606:2800:555::1"  # the other end of its tunnel: the same
+OTHER = 9443  # the normal program finds each server here too
 PORT = dict(
     pages=8441,
     github=8442,
@@ -710,7 +711,7 @@ BAD_LOC = [
     ("portword", "https://{H}:https/dl/latest.head", 4),
     ("porttail", "https://{G}x/dl/latest.head", 4),
     ("portplus", "https://{H}:+8441/dl/latest.head", 4),
-    ("ports", "https://{G}:8441/dl/latest.head", 4),
+    ("ports", "https://{H}:8441:8441/dl/latest.head", 4),
     ("bracket", "https://[::1/dl/latest.head", 4),
     ("brackets", "https://[]/dl/latest.head", 4),
     ("zone", "https://[fe80::1%25lo]/dl/latest.head", 4),
@@ -827,6 +828,11 @@ class World:
             threading.Thread(
                 target=s.accept,
                 args=(s.listen(v6, "::" if v6 else "", 443, 512), None),
+                daemon=True,
+            ).start()
+            threading.Thread(
+                target=s.accept,
+                args=(s.listen(v6, "::" if v6 else "", OTHER, 64), None),
                 daemon=True,
             ).start()
             for port in (21, 80, 3128, 8080):
@@ -973,6 +979,7 @@ class World:
             sock = t
             t.do_handshake()
             c = Conn(s, t, tag, local)
+            c.port = port
             b = b""
             while b"\r\n\r\n" not in b and len(b) < 65536:
                 d = t.recv(65536)
@@ -980,8 +987,12 @@ class World:
                     break
                 b += d
             s.request(c, b, t.version())
-            # whoever leads the normal program to this machine itself or to another port did wrong (its names start with n; an address has no label)
-            if s.wide and (local in ("127.0.0.1", "::1") or port != 443) and c.id[:1] != "t":
+            # whoever leads the normal program to this machine itself or to a port nobody named did wrong (its names start with n; an address has no label)
+            if (
+                s.wide
+                and (local in ("127.0.0.1", "::1") or port not in (443, OTHER))
+                and c.id[:1] != "t"
+            ):
                 s.touched.append((local, port))
             if route(c) is not RUDE:
                 t.settimeout(5)
@@ -1007,6 +1018,7 @@ class World:
                 dict(
                     tag=c.tag,
                     local=c.local,
+                    port=c.port,
                     raw=b,
                     line=lines[0],
                     path=c.path,

@@ -50,7 +50,6 @@ struct qu_fetch_options {
     int ip;                /**< 4 or 6: only that; 0: both; no others */
     const char *ca_file; /**< trusted certificates, PEM; NULL: the system's. Refused by a build that
                             checks none */
-    int any_port;        /**< otherwise 443 only, redirects included */
     int any_address;     /**< otherwise public internet addresses only, and not our own networks */
     const char *name;    /**< before each message on stderr */
     int any_certificate; /**< take whatever certificate the server shows, such as one it made
