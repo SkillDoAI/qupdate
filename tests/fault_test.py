@@ -8,7 +8,7 @@ what was there before is still there, and no scraps stay behind."""
 import base64, fcntl, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
-good, faulty, nomem, deep = (os.path.abspath(p) for p in sys.argv[1:5])
+good, faulty, nomem, deep, *deep_openssl = (os.path.abspath(p) for p in sys.argv[1:])
 os.environ["QU_PASSPHRASE"] = "a long pass phrase, for tests"
 os.environ["ASAN_OPTIONS"] = "detect_leaks=0:exitcode=99"  # (1 is "refused")
 os.environ["UBSAN_OPTIONS"] = "exitcode=99"
@@ -36,14 +36,15 @@ def must(ok, what):
         sys.exit("fault_test: can't begin: %s" % (what,))
 
 
-def do(args, cwd):
-    r = run(good, args, cwd)
+def do(args, cwd, prog=good):
+    r = run(prog, args, cwd)
     must(r.returncode == 0, r)
 
 
 base = tempfile.mkdtemp()
-for args in (["newkey", "one"], ["newkey", "two"], ["keys", "keys", "one.pub"]):
-    do(args, base)
+for name in "one", "two":  # (its keys open fast)
+    do(["newkey", name], base, deep)
+do(["keys", "keys", "one.pub"], base)
 for name, data in (("app", b"x" * 100000), ("note", b"hello\n")):
     with open(os.path.join(base, name), "wb") as f:
         f.write(data)
@@ -188,7 +189,7 @@ OLD = {"QU_FAULT_OLD": "1"}  # an old kernel: random numbers come from a file
 
 
 def program(env):
-    return faulty if env is None else sys.argv[5] if "WITH" in env else deep
+    return faulty if env is None else deep_openssl[0] if "WITH" in env else deep
 
 
 def attempt(what, how, n, env=None):
@@ -417,7 +418,7 @@ waiting = [waits.submit(held, seconds) for seconds in (1, 150)] + [
         WORK["attach"][0][:1] + ["--add"] + WORK["attach"][0][1:-3] + ["signed", "p-256=raw1"],
     ),
 ]  # (it gives up after 30 or, on a busy machine, more)
-with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as pool:
+with ThreadPoolExecutor(max(4, (os.cpu_count() or 4) // 2)) as pool:
     memory = pool.map(no_memory, NO_MEMORY)
     jobs = [
         (what, how, n)
@@ -432,7 +433,7 @@ with ThreadPoolExecutor(max(2, (os.cpu_count() or 4) // 2)) as pool:
         )
     ]
     kinds = {}
-    for env in (LIB, OLD, OPENSSL)[: len(sys.argv) - 3]:
+    for env in (LIB, OLD, OPENSSL)[: 2 + len(deep_openssl)]:
         some = ("verify", "checkkey", "sign a release") if env is OPENSSL else WORK
         for what, count in zip(some, pool.map(lambda w: calls(w, env), some)):
             for n, call in enumerate(count, 1):

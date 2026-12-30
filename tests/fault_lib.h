@@ -8,6 +8,7 @@
 #ifndef QU_FAULT_LIB_H
 #define QU_FAULT_LIB_H
 #include "fault.h"
+#include "../src/blob.h"
 #include "../src/crypto_small.h"
 #include <mbedtls/base64.h>
 #include <mbedtls/ctr_drbg.h>
@@ -18,6 +19,12 @@
 #include <mbedtls/ssl.h>
 #include <psa/crypto.h>
 #include <stdarg.h>
+/* A new key's pass phrase costs 1000 rounds, not 600000: thousands of runs open one */
+static inline void fault_put(unsigned char *p, uint32_t v, int bytes)
+{
+    qu_i_put(p, v == 600000 ? 1000 : v, bytes);
+}
+#define qu_i_put fault_put
 #ifdef __linux__
 #include <sys/random.h>
 static inline ssize_t fault_getrandom(void *p, size_t n, unsigned flags)
