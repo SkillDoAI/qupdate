@@ -23,6 +23,7 @@ for t in $want; do
         missing=1
     }
 done
-# (without OpenSSL one part of "tool" can't run)
-if grep -n 'left out' "$log" | grep -v "^$2.*no OpenSSL with ML-DSA"; then missing=1; fi
+known='^$' # without OpenSSL one part of "tool" can't run
+[ "$2" != no-openssl ] || known='no OpenSSL with ML-DSA'
+if grep 'left out' "$log" | grep -v "$known"; then missing=1; fi
 exit $missing

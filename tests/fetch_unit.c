@@ -7,6 +7,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
+#define _FILE_OFFSET_BITS 64 /* as in fetch.c, which comes too late for it here */
 #include <ifaddrs.h>
 #include <netdb.h>
 int fake_getifaddrs(struct ifaddrs **all);
@@ -15,6 +16,7 @@ int fake_getaddrinfo(const char *host, const char *port, const struct addrinfo *
 #define getifaddrs fake_getifaddrs
 #define freeifaddrs(all) (void)(all)
 #define getaddrinfo fake_getaddrinfo
+#ifndef QU_FETCH_NO_CERTIFICATE_CHECK
 static int no_roots; /* no list of authorities in any of the usual places */
 #include <mbedtls/x509_crt.h>
 static int fake_parse_file(mbedtls_x509_crt *all, const char *name)
@@ -23,6 +25,7 @@ static int fake_parse_file(mbedtls_x509_crt *all, const char *name)
 }
 #undef mbedtls_x509_crt_parse_file
 #define mbedtls_x509_crt_parse_file fake_parse_file
+#endif
 #include "../src/fetch.c"
 #include "test.h"
 
@@ -270,11 +273,13 @@ static void test_options(void)
     o.any_certificate = 1;
     o.file = "/";
     EQ(qu_fetch(&o, url, 1), QU_FETCH_FILE);
+#ifndef QU_FETCH_NO_CERTIFICATE_CHECK
     o.file = "unit";
     o.any_certificate = 0;
     no_roots = 1;
     EQ(qu_fetch(&o, url, 1), QU_FETCH_TLS);
     no_roots = 0;
+#endif
     CHECK(access("unit", F_OK) && access("unit.part", F_OK));
 }
 
