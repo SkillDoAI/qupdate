@@ -37,8 +37,8 @@ extern "C" {
  * in a clone of main they are old. What changes with which number: docs/COMPATIBILITY.md
  * @{ */
 #define QU_VERSION_MAJOR 0 /**< may break something */
-#define QU_VERSION_MINOR 1 /**< adds something; before 1.0.0 it may break something too */
-#define QU_VERSION_PATCH 1 /**< mends something */
+#define QU_VERSION_MINOR 2 /**< adds something; before 1.0.0 it may break something too */
+#define QU_VERSION_PATCH 0 /**< mends something */
 /** @cond */
 #define QU_I_TEXT(a, b, c) #a "." #b "." #c
 #define QU_I_VERSION(a, b, c) QU_I_TEXT(a, b, c)
