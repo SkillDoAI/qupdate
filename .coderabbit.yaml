@@ -2,3 +2,4 @@
 reviews:
   request_changes_workflow: false
   commit_status: false
+  high_level_summary: false # it would land in the commit on main, where release.py reads it
