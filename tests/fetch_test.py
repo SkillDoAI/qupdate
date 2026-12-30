@@ -567,21 +567,24 @@ else:
     simple("Location of 9000", "@pages/loc-9k", 4, then=asked("/loc-9k"))
     simple("to a name that is none", "@pages/no-host", 2)
 
+    def came(r):  # what it said and where it really was
+        return [(x["host"], x["port"]) for x in r.log()]
+
     @case("redirect to another port", "n")
     def _(r):
         r.port_too, to = str(F.OTHER), "%s.pages.test:%d" % (r.id, F.OTHER)
         r.go("@pages/to/" + to)
         r.expect(0)
-        if [x["host"] for x in r.log()] != ["%s.pages.test" % r.id, to]:
-            r.bad("asked", [x["host"] for x in r.log()])
+        if came(r) != [("%s.pages.test" % r.id, 443), (to, F.OTHER)]:
+            r.bad("asked", came(r))
 
     @case("another port on the command line", "n")
     def _(r):
         r.port_too, at = str(F.OTHER), "%s.pages.test:%d" % (r.id, F.OTHER)
         r.go("https://%s/dl/latest.head" % at)
         r.expect(0)
-        if [x["host"] for x in r.log()] != [at]:
-            r.bad("asked", [x["host"] for x in r.log()])
+        if came(r) != [(at, F.OTHER)]:
+            r.bad("asked", came(r))
 
     for n, loc, c in F.BAD_LOC:
 

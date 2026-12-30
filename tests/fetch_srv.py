@@ -979,6 +979,7 @@ class World:
             sock = t
             t.do_handshake()
             c = Conn(s, t, tag, local)
+            c.port = port
             b = b""
             while b"\r\n\r\n" not in b and len(b) < 65536:
                 d = t.recv(65536)
@@ -1017,6 +1018,7 @@ class World:
                 dict(
                     tag=c.tag,
                     local=c.local,
+                    port=c.port,
                     raw=b,
                     line=lines[0],
                     path=c.path,
