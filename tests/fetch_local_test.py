@@ -318,7 +318,7 @@ def case(name, want, url, *opts, server=None):
 
 
 def check(name, ok, what=""):
-    print(("PASS " if ok else "FAIL ") + name + ("" if ok else ": %s" % (what,)))
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else (": %s" % (what,))[:2000]))
     if not ok:
         failed.append(name)
 
@@ -876,7 +876,7 @@ def update():
         )
         # handed out is the right file or nothing, and nothing wrong is left lying there
         left = {f: contents(f) for f in names if os.path.exists(f)}
-        if how and how.get("QU_FAULT_CALL") in ("flock", "fstat", "unlink"):
+        if how and how.get("QU_FAULT_CALL") in ("flock", "fstat", "stat", "unlink"):
             left.pop("new.lock", None)  # (empty, and in nobody's way)
         ok = r.stdout == (b"" if r.returncode else archive)
         if r.returncode:
@@ -911,6 +911,8 @@ def update():
     run("from a wrong start", 0, ["/app.sig", "/app+500", "/app"], good, part=bytes(500))
     wrong = bytes([archive[0] ^ 2])  # (not the right one by chance)
     run("wrong with and without its start", 101, None, dict(good, **{"/app": changed}), part=wrong)
+    r = subprocess.run([release, "good.pem", "ours.keys", "1.1", "0", "localhost/app"])
+    check("an update: no address at all", r.returncode == 1 and not os.path.exists("new.lock"), r)
     # nothing came: what an earlier run left isn't ours to delete
     for what, want, files, url in (
         ("no such address", 1, good, "/"),
@@ -1053,7 +1055,7 @@ def update():
     # each call of the library's own part fails once
     calls = run("counted", 0, None, good, how={"QU_FAULT": "-1"}).stderr.decode()
     calls = [c.split("]")[0] for c in calls.split("[calls: ")[1:]]
-    seen, fine = 0, ("close", "fclose", "unlink", "fchmod")  # (fine: it goes well without)
+    seen, fine = 0, ("close", "fclose", "unlink", "fchmod", "stat")  # (fine: it goes well without)
     for call in sorted(set(calls)):
         for i in range(calls.count(call)):
             how = {"QU_FAULT": str(i + 1), "QU_FAULT_CALL": call}
@@ -1062,6 +1064,15 @@ def update():
             check(what + ": it did", b"[fault: " in r.stderr, r)
             check(what + ": not good", call in fine or r.returncode in (8, 103), r)
             seen += 1
+    for call in sorted(set(calls)):
+        for how, many in ("error", 2), ("error", 10**9), ("access", 10**9), ("eintr", 30):
+            env = dict(QU_FAULT="1", QU_FAULT_CALL=call, QU_FAULT_AS=how, QU_FAULT_FOR=str(many))
+            run("%s fails %d times (%s)" % (call, many, how), None, None, good, how=env)
+    one = {"QU_FAULT": "1", "QU_FAULT_CALL": "open", "QU_FAULT_AS": "eintr"}
+    run("a signal at the lock", 0, None, good, how=one)
+    r = run("one signal after another", 8, [], good, how=dict(one, QU_FAULT_FOR="30"))
+    check("and that is said", b"can't be locked" in r.stderr, r)
+    run("its lock isn't for us", 8, [], good, how=dict(one, QU_FAULT_AS="access"))
     check(
         "the calls that can fail",
         seen >= 10 and {"fopen", "fread", "fseek", "malloc", "open", "flock", "fstat"} <= {*calls},
@@ -1446,7 +1457,7 @@ def faults():
                     sys.exit("can't begin: %s" % r)
                 return [c.split("]")[0] for c in r.stderr.decode().split("[calls: ")[1:]]
             part, whole, wrong = contents(p + ".part"), contents(p), []
-            fault = re.search(rb"\[fault: (\w+)", r.stderr)
+            fault = re.search(rb"\[fault: ([\w:]+)", r.stderr)
             fault = fault and fault[1].decode()
             if r.returncode == 0 and (whole != BODY or part is not None):
                 wrong.append("said it was done, and it isn't")
@@ -1475,6 +1486,32 @@ def faults():
                     wrong.append("and it can't be tried again")
             return fault, "; ".join(wrong) and "%s: %s" % ("; ".join(wrong), r.stderr.decode())
 
+    def in_a_row(job):
+        way, how, n, row = job
+        resume, open_to_all, urls = WAYS[way]
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "out")
+            cmd = [faulty, "--out", p, "--max", "100000", "--time", "20", "--allow-local"]
+            cmd += ["--ca-file", ca_file] + ["--resume"] * resume
+            if resume:
+                with open(p + ".part", "wb") as f:
+                    f.write(b"evil" if open_to_all else BODY[:500])
+                os.chmod(p + ".part", 0o666 if open_to_all else 0o644)
+            env = dict(
+                os.environ,
+                QU_FAULT=str(n),
+                QU_FAULT_AS=how,
+                QU_FAULT_FOR=str(row),
+                QU_FAULT_CALL="",
+            )
+            r = subprocess.run(
+                cmd + [at + u for u in urls], capture_output=True, env=env, timeout=60
+            )
+            good = r.returncode == 0
+            if not 0 <= r.returncode < 10 or good != (contents(p) == BODY):
+                return job, r
+        return None
+
     calls = {way: attempt((way, "error", "", -1), True) for way in WAYS}
     with ThreadPoolExecutor(6) as pool:
         jobs = [
@@ -1482,7 +1519,9 @@ def faults():
             for way in WAYS
             for call in sorted(set(calls[way]))
             for n in range(1, calls[way].count(call) + 1)
-            for how in ("error", "access", "eintr", "short")
+            for how in ("error", "access", "gone", "eintr", "short")
+            if how == "error" or not call.startswith("lib:")
+            if how != "gone" or call in ("open", "stat", "lstat")
         ]
         done = list(zip(jobs, pool.map(attempt, jobs)))
     for (way, how, call, n), (_, wrong) in done:
@@ -1503,6 +1542,45 @@ def faults():
         # a kind of call that never failed would be lost in that share
         missing = sorted(set(calls[way]) - set(failed))
         check("each kind of them did, %s" % way, not missing, missing)
+    # a line that takes nothing any more: at the latest while the request is sent, its time runs out
+    late = []
+    for n in range(1, calls["new"].count("send") + 1):
+        cmd = [faulty, "--out", "slow", "--max", "100000", "--idle", "1", "--allow-local"]
+        env = dict(os.environ, QU_FAULT=str(n), QU_FAULT_AS="eintr", QU_FAULT_FOR=str(10**9))
+        env["QU_FAULT_CALL"] = "send"
+        r = subprocess.run(
+            cmd + ["--ca-file", ca_file, at + "whole"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=env,
+            timeout=60,
+        )
+        late.append(r.returncode)
+    check("nothing can be sent", late and set(late) <= {0, 7} and late[0] == 7, late)
+    # from one of them on two, or many, fail: a disk or a network that is gone stays gone. Whatever is
+    # said then, a wrong file is never called good, and it comes to an end
+    many = [
+        (way, how, n, row)
+        for way in WAYS
+        for n in range(1, len(calls[way]) + 1)
+        for how, row in (("error", 2), ("error", 10**9), ("access", 10**9), ("eintr", 30))
+    ]
+    with ThreadPoolExecutor(6) as pool:
+        bad = [w for w in pool.map(in_a_row, many) if w]
+    check("%d times several failed in a row" % len(many), not bad, bad[:3])
+
+
+def closed_streams():
+    """Started without stdin, stdout or stderr, and nothing can be opened in their place"""
+    for fd in "012":
+        r = subprocess.run(
+            ["sh", "-c", 'exec "$0" "$@" %s>&-' % fd, faulty, "--out", "none", "https://a.test/"],
+            env=dict(os.environ, QU_FAULT="1", QU_FAULT_CALL="open"),
+            capture_output=True,
+            stdin=subprocess.DEVNULL,
+        )
+        told = fd == "2" or b"have to be open" in r.stderr
+        check("without stream " + fd, r.returncode == 8 and told, r)
 
 
 try:
@@ -1653,6 +1731,7 @@ try:
         update_sequences(updater)
     large()
     faults()
+    closed_streams()
     if not past:
         print("(no expired certificates: this OpenSSL can't make them)")
     if not has_ipv6():

@@ -331,9 +331,6 @@ class Conn:
         """a file as a good server gives it; cut: stop after so many bytes of the body"""
         r = re.fullmatch(r"bytes=(\d+)-", s.get("range") or "")
         a = int(r[1]) if r and ranges else 0
-        if s.get("if-range") not in (None, etag):
-            a = 0
-            r = None
         if r and ranges and a >= len(body):
             return s.head(416, "Content-Range: bytes */%d" % len(body), "Content-Length: 0")
         more = (
@@ -434,11 +431,11 @@ def hop(c):  # /hop/N: N more redirects, then the head file
     )
 
 
-def changed(c, honest):  # version 8 is cut short, the next try finds version 9
+def changed(c):  # version 8 is cut short, the next try finds version 9
     if c.nth() == 0:
         c.file(PKG, cut=1 << 20)
         return RUDE
-    c.file(PKG2, etag='"two"' if honest else '"one"')
+    c.file(PKG2, etag='"two"')
 
 
 def changed_more(c):  # and version 9 is larger than allowed
@@ -623,8 +620,7 @@ ROUTES = {
         "HTTP/1.1 206 x\r\nContent-Range: bytes 0-8191/3145728\r\nContent-Length: 8192\r\n\r\n",
         PKG[:8192],
     ),
-    "/changed": lambda c: changed(c, True),
-    "/changed-lie": lambda c: changed(c, False),
+    "/changed": changed,
     "/changed-more": changed_more,
     "/r-hop": lambda c: c.redir(c.url("release", "/dl/app-8.pkg")),
     # headers and status lines

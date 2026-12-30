@@ -154,7 +154,7 @@ ENV = {
         for k in ("http_proxy", "https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")
     },
 }  # (3128 tells on whoever comes)
-ALLOWED = {"host", "user-agent", "accept", "connection", "range", "if-range"}
+ALLOWED = {"host", "user-agent", "accept", "connection", "range"}
 
 
 class LeftOut(Exception):
@@ -332,7 +332,7 @@ class Run:
                 or h.get("connection", "").lower() != "close"
             ):
                 s.bad("headers sent:", h)
-            if ("range" in h or "if-range" in h) and not resume:
+            if "range" in h and not resume:
                 s.bad("Range without --resume")
             if port != ("" if p == 443 else str(p)):
                 s.bad("Host:", r["host"])
@@ -551,7 +551,7 @@ else:
             r.bad("asked for", r.log()[-1]["line"])
 
     simple("fragment after a query dropped", "@pages/a/b/abs-frag", 0, then=frag)
-    simple("fragment on the command line", "@pages/dl/latest.head#x", (0, 1), then=lambda r: None)
+    simple("fragment on the command line", "@pages/dl/latest.head#x", 0)
 
     def query(r):
         g = [(x["path"], x["query"]) for x in r.log()]
@@ -1009,7 +1009,6 @@ else:
         CASES.append((name, "tn", f))
 
     twice("the file changed between two tries", "@pages/changed", 0, None)
-    twice("the file changed, the server says no word", "@pages/changed-lie", 0, None)
     twice("the file changed and is too large now", "@pages/changed-more", (0, 6), None)
 
     @case("without --resume an old .part is not used")
@@ -1275,8 +1274,9 @@ else:
 
         def f(r, a=a, n=n):
             r.go(
-                raw=[x.replace("OUT", r.out) for x in a]
-                + (["--allow-local"] if r.prog == "t" and a else [])
+                # (first: behind an address it is wrong itself)
+                raw=(["--allow-local"] if r.prog == "t" and a else [])
+                + [x.replace("OUT", r.out) for x in a]
             )
             r.expect(
                 (1, 4)

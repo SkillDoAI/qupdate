@@ -1488,6 +1488,25 @@ static void test_files(void)
         data[n - 1] ^= 1;
         REFUSED(QU_BAD, k, n);
         put_file(0, data, n);
+#ifdef QU_TEST_NOMEM /* each allocation fails once: nothing is handed out, and the file isn't \
+                        blamed */
+        int at, got = -1;
+        for (at = 1; at < 100000; at++) {
+            r.size = 1;
+            f = stdout;
+            qu_test_nomem = at;
+            got = qu_release_open(scratch[0], scratch[1], k.b, k.n, n, &r, &f);
+            if (qu_test_nomem > 0)
+                break;
+            EQ(got, QU_CANNOT_CHECK);
+            CHECK(!f && !r.size);
+        }
+        qu_test_nomem = 0;
+        EQ(got, QU_GOOD);
+        CHECK(f && at > 2);
+        if (f)
+            fclose(f);
+#endif
         r.version = "1.3";
         REFUSED(QU_OTHER_RELEASE, k, n);
         r.version = "1.2";
@@ -1534,8 +1553,6 @@ ssize_t getrandom(void *out, size_t n, unsigned flags)
     errno = ENOSYS;
     return -1;
 }
-#else
-static int no_getrandom; /* there is none */
 #endif
 
 /* No file can be opened either, so there are no random numbers: the key isn't at fault */
@@ -1548,9 +1565,13 @@ static void test_no_random(void)
     none = was;
     none.rlim_cur = 0;
     EQ(setrlimit(RLIMIT_NOFILE, &none), 0);
+#ifdef __linux__
     no_getrandom = 1;
+#endif
     r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+#ifdef __linux__
     no_getrandom = 0;
+#endif
     EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
     EQ(r, QU_SIGN_FAILED);
     CHECK(!k);

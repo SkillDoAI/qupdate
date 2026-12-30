@@ -37,6 +37,7 @@ COUNT = -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS="-O1 -fcoverage-mapping \
     $(if $(filter Linux,$(shell uname)),-mllvm -runtime-counter-relocation)"
 coverage: ## the lines that no test runs; COVERAGE: percent of lines, branches and whole lines there must be. CC=clang. HOSTILE=1: with "hostile"
 	mkdir -p $(BUILD)-coverage $(BUILD)-coverage-hostile
+	mkdir -p $(BUILD)-coverage/runs && chmod 1777 $(BUILD)-coverage/runs # (one test runs a program as nobody)
 	touch $(BUILD)-coverage/begin $(BUILD)-coverage-hostile/begin
 	$(MAKE) test BUILD=$(BUILD)-coverage TESTS="-E 'embed|verify|large'" \
 	    OPTIONS='$(OPTIONS) $(call COUNT,$(BUILD)-coverage)'

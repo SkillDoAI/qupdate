@@ -739,6 +739,7 @@ static int one(const struct fetch_url *u, struct fetch_url *next, int afresh)
                  "\r\nAccept: */*\r\nConnection: close\r\n%s\r\n",
                  u->path, u->lit6 ? "[" : "", u->host, u->lit6 ? "]" : "", port, range);
     if (r < 0 || (size_t)r >= sizeof req) {
+        say(u, "the request can't be written");
         rc = X_ANSWER;
         goto done;
     }
