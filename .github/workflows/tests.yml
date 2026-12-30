@@ -152,8 +152,8 @@ jobs:
       - run: cp build/Release/qupdate.exe build/ && cp build/examples/Release/*.exe build/examples/ && sh examples/release.sh build
         shell: bash
         if: ${{ !cancelled() }}
-  # A fix or a feature is published once all of the above is green; only a Mac that GitHub never had for us (cancelled,
-  # not failed) doesn't hold it up. The version is written into a commit of its own that only the tag has: nothing is
+  # A fix or a feature is published once all of the above is green; only a Mac that GitHub never had for us
+  # (no_mac.sh) doesn't hold it up. The version is written into a commit of its own that only the tag has: nothing is
   # ever pushed to main. No stored secret: the token is made for this one job, on this repository's main only. A
   # fork's runs get a token of the fork; a pull request's, one that can only read. Never use pull_request_target or
   # workflow_run here: they give a stranger's code more.
@@ -162,15 +162,20 @@ jobs:
     if: >-
       !cancelled() && github.repository == 'SkillDoAI/qupdate' && github.event_name == 'push' &&
       github.ref == 'refs/heads/main' && needs.format-and-docs.result == 'success' &&
-      needs.linux.result == 'success' && needs.coverage.result == 'success' && needs.windows.result == 'success' &&
-      (needs.macos.result == 'success' || needs.macos.result == 'cancelled')
+      needs.linux.result == 'success' && needs.coverage.result == 'success' && needs.windows.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+      actions: read # for no_mac.sh, and checks
+      checks: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
+      - name: Did a Mac pass, or was there none?
+        if: needs.macos.result != 'success'
+        run: sh .github/no_mac.sh "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+        env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
       - name: Was an earlier run stopped halfway?
         run: sh .github/unfinished.sh
         env: {GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}"}
@@ -183,10 +188,8 @@ jobs:
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qam "qupdate $v"
           make dist
           python3 .github/release.py notes "build/qupdate-$v.tar.gz" >notes.md
-          [ "$MAC" = success ] || echo "::warning::published without the tests on a Mac: GitHub had none"
           cat notes.md
           echo "version=$v" >>"$GITHUB_OUTPUT"
-        env: {MAC: "${{ needs.macos.result }}"}
       - name: Does the archive build, and say that version?
         if: steps.new.outputs.version
         run: |
