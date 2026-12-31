@@ -610,6 +610,11 @@ static void check_first(const char *name, const struct content *c, const unsigne
         return;
     if (qu_i_read_signature(sig, n, &r))
         die("%s is damaged", name);
+    for (j = 0; j < r.n && !qu_i_kind_of(r.r[j].kind); j++)
+        ;
+    if (r.n && j == r.n)
+        die("--add: %s holds signatures only of kinds not known here, so they can't be checked",
+            name);
     for (p = 0; p < o.pub_n; p++) {
         if (qu_i_read_keys(blob, key_of(o.pub[p], blob), &k))
             die("%s is damaged", o.pub[p]);

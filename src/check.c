@@ -13,6 +13,8 @@
 #error "QU_REQUIRE_BOTH, QU_REQUIRE_SLHDSA_ONLY or QU_REQUIRE_MLDSA87_ONLY: one of them"
 #elif defined QU_REQUIRE_P256_ONLY || defined QU_REQUIRE_MLDSA65_ONLY
 #error "QU_REQUIRE_P256_ONLY and QU_REQUIRE_MLDSA65_ONLY are gone since 0.3.0: docs/SIGNING.md"
+#elif defined QU_REQUIRE_BOTH && QU_REQUIRE_BOTH + 0 != 1
+#error "QU_REQUIRE_BOTH: define it as 1, or not at all"
 #elif defined QU_REQUIRE_SLHDSA_ONLY && QU_REQUIRE_SLHDSA_ONLY + 0 != 1
 #error "QU_REQUIRE_SLHDSA_ONLY: define it as 1, or not at all"
 #elif defined QU_REQUIRE_MLDSA87_ONLY && QU_REQUIRE_MLDSA87_ONLY + 0 != 1

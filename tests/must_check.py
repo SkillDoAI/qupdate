@@ -41,6 +41,8 @@ for macros, wanted in (
     ("", True),
     ("-DQU_REQUIRE_MLDSA87_ONLY", True),
     ("-DQU_REQUIRE_SLHDSA_ONLY=1", True),
+    ("-DQU_REQUIRE_BOTH", True),
+    ("-DQU_REQUIRE_BOTH=0", False),
     ("-DQU_REQUIRE_MLDSA87_ONLY=0", False),
     ("-DQU_REQUIRE_SLHDSA_ONLY=0", False),
     ("-DQU_REQUIRE_P256_ONLY", False),  # 0.1 and 0.2

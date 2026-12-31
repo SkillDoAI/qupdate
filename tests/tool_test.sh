@@ -366,6 +366,11 @@ no "$T" checkkey old/test-1.key old/test-1.pub --pass-file golden.txt
 said "no such kind of signature"
 no "$T" sign --key old/test-1.key --pass-file golden.txt app.txt
 said "no such kind of signature"
+# moving on from them: --add to a release; a file signed by itself needs its old signature checked
+ok "$T" sign --add --key one.key --pass-file one.txt --release app 1.0 any old/app.txt
+ok "$T" verify --pub one.pub --release app 1.0 any old/app.txt
+no "$T" sign --add --key one.key --pass-file one.txt --pub old/test-1.pub old/message.txt
+said "only of kinds not known here"
 ok "$T" show old/test-1.pub
 said "kind 1, not known here"
 said "kind 2, not known here"

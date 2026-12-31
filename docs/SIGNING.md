@@ -237,13 +237,14 @@ The new library never takes the old kind alone, so an attacker who can break the
 
 **From 0.1 or 0.2 to 0.3**, where ML-DSA-87 and SLH-DSA took the place of P-256 and ML-DSA-65, no key can have both. Make new keys with 0.3,
 and let the first release with the new library trust only those. Sign it, and every one after it, twice: with the
-old key and the old `qupdate`, then with the new ones and `sign --add`.
+old key and the old `qupdate`, then with the new ones and `sign --add`. This works with `--release` only. A file signed
+without it can't carry signatures of both: give each version a file and a `.sig` of its own.
 A program that reads its trusted keys from a signed file can't take the new list that way: no list is good for both
 libraries. The new list has to come with the new program, and take the old one's place.
 
 To add a signature to a release that has one, use `sign --add`. The first one isn't touched. The program
 of either version can do it. Without `--release` it also needs `--pub` with the first signer's public key, to
-see that the file hasn't changed in between.
+see that the file hasn't changed in between, and that signature must be of a kind it knows.
 
 If a program meets a release without a kind it requires, the answer is *cannot check*, not *bad*: it is
 too old or too new for that release, and nobody need have tampered with anything. It must not install it.
