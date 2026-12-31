@@ -21,7 +21,10 @@ cmake = [b for kind, b in blocks if kind == "cmake"]
 if [len(sh), len(c), len(cmake)] != [4, 2, 1]:
     sys.exit("the quick start has other parts now")
 work = tempfile.mkdtemp()
-shutil.copytree(source, work + "/qupdate", ignore=shutil.ignore_patterns("build*", ".git"))
+os.mkdir(work + "/qupdate")  # what a program needs of it; not all: TMPDIR may be in there
+shutil.copy(source + "/CMakeLists.txt", work + "/qupdate")
+for part in "cmake", "include", "src", "tool":
+    shutil.copytree(os.path.join(source, part), os.path.join(work, "qupdate", part))
 here = work + "/teapot"
 env = dict(
     os.environ,
