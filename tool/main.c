@@ -788,7 +788,18 @@ static void warn_kinds(const unsigned char *keys, size_t n)
     int i, j, p;
     if (qu_i_read_keys(keys, n, &k))
         die("the public keys are damaged");
-    for (j = 0; j < k.n; j++)
+    for (j = 0; j < k.n; j++) {
+        const char *file = o.keys ? o.keys : o.pub[j];
+        const char *in = !o.keys ? "" : j ? "the next key in " : "the key in use in ";
+        for (p = 0; p < k.key[j].n && qu_i_kind_of(k.key[j].r[p].kind); p++)
+            ;
+        if (p < k.key[j].n) {
+            fprintf(stderr,
+                    "qupdate: note: %s%s has a part of a kind not known here: verify can only"
+                    " answer for another key, given alone\n",
+                    in, file);
+            continue;
+        }
         for (i = 0; qu_kind_name(i); i++) {
             int have = 0;
             for (p = 0; p < k.key[j].n; p++)
@@ -797,11 +808,9 @@ static void warn_kinds(const unsigned char *keys, size_t n)
                 fprintf(stderr,
                         "qupdate: note: %s%s has no %s part: only for programs built not to"
                         " require it (QU_REQUIRE)\n",
-                        !o.keys ? ""
-                        : j     ? "the next key in "
-                                : "the key in use in ",
-                        o.keys ? o.keys : o.pub[j], qu_kind_name(i));
+                        in, file, qu_kind_name(i));
         }
+    }
 }
 
 static void verify(void)

@@ -262,6 +262,9 @@ no "$T" verify --keys both.bin --pub one.pub $REL app.tgz
 said "not both"
 cp app.tgz.sig keep.sig
 ok "$T" sign --add --key only.key --pass-env TWO $REL app.tgz
+ok "$T" keys part.bin one.pub only.pub
+ok "$T" verify --keys part.bin $REL app.tgz
+said "the next key in part.bin has no slh-dsa-sha2-128s part"
 ok "$T" verify --pub only.pub $REL app.tgz
 said "has no slh-dsa-sha2-128s part"
 ok "$T" verify --pub one.pub $REL app.tgz
@@ -370,10 +373,9 @@ said "no such kind of signature"
 ok "$T" sign --add --key one.key --pass-file one.txt --release app 1.0 any old/app.txt
 ok "$T" verify --pub one.pub --release app 1.0 any old/app.txt
 ok "$T" keys mixed.bin old/test-1.pub one.pub
-ok "$T" verify --keys mixed.bin --release app 1.0 any old/app.txt
-said "by the next key"
-said "the key in use in mixed.bin has no ml-dsa-87 part"
-if grep -q "the next key in" out; then
+no "$T" verify --keys mixed.bin --release app 1.0 any old/app.txt
+said "the key in use in mixed.bin has a part of a kind not known here"
+if grep -q "the next key in" out || grep -q "has no" out; then
     echo "FAIL: a note for the key that has both"
     fails=$((fails + 1))
 fi
