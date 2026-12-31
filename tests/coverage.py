@@ -160,7 +160,7 @@ row("all", *total)
 print("\nby test_check alone")
 thin = []
 for library in "small", "openssl":
-    for policy in "", "_p256", "_mldsa65":
+    for policy in "", "_p384", "_mldsa65":
         test = "test_check_" + library + policy
         path = os.path.abspath(builds[0] + "/tests/" + test)
         if not os.path.exists(path):

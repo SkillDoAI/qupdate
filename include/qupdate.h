@@ -73,7 +73,7 @@ enum qu_result {
 /** A short English phrase. */
 const char *qu_result_text(int result);
 
-/** What qu_check requires, as the library was built: "p-256+ml-dsa-65", "ml-dsa-65" or "p-256". The
+/** What qu_check requires, as the library was built: "p-384+ml-dsa-65", "ml-dsa-65" or "p-384". The
  * first part of a larger project that adds the library settles it for all of them, so a program
  * that relies on one of these should compare. */
 const char *qu_required(void);

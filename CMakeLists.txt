@@ -22,8 +22,8 @@ set(CMAKE_UNITY_BUILD OFF) # files here, and mbedTLS's, have static names in com
 
 # (Before CMake 3.21 set(CACHE) would undo what the parent project has set)
 if(NOT DEFINED QU_REQUIRE)
-    set(QU_REQUIRE "p-256+ml-dsa-65" CACHE STRING
-        "What a signature must have: p-256+ml-dsa-65, ml-dsa-65 or p-256")
+    set(QU_REQUIRE "p-384+ml-dsa-65" CACHE STRING
+        "What a signature must have: p-384+ml-dsa-65, ml-dsa-65 or p-384")
 endif()
 if(NOT DEFINED QU_CRYPTO)
     set(QU_CRYPTO "small" CACHE STRING "small (mbedTLS and mldsa-native) or openssl")
@@ -37,14 +37,14 @@ option(QU_INSTALL "Install rules" ${QU_MAIN})
 option(QU_FETCH_NO_CERTIFICATE_CHECK
     "INSECURE: downloads accept any server. Only where all that is downloaded is signed" OFF)
 
-if(QU_REQUIRE STREQUAL "p-256")
-    set(require QU_REQUIRE_P256_ONLY)
+if(QU_REQUIRE STREQUAL "p-384")
+    set(require QU_REQUIRE_P384_ONLY)
 elseif(QU_REQUIRE STREQUAL "ml-dsa-65")
     set(require QU_REQUIRE_MLDSA65_ONLY)
-elseif(QU_REQUIRE STREQUAL "p-256+ml-dsa-65")
+elseif(QU_REQUIRE STREQUAL "p-384+ml-dsa-65")
     set(require QU_REQUIRE_BOTH)
 else()
-    message(FATAL_ERROR "QU_REQUIRE: p-256+ml-dsa-65, ml-dsa-65 or p-256, not ${QU_REQUIRE}")
+    message(FATAL_ERROR "QU_REQUIRE: p-384+ml-dsa-65, ml-dsa-65 or p-384, not ${QU_REQUIRE}")
 endif()
 if(NOT QU_CRYPTO MATCHES "^(small|openssl)$")
     message(FATAL_ERROR "QU_CRYPTO: small or openssl, not ${QU_CRYPTO}")
@@ -133,7 +133,7 @@ else()
 endif()
 if(QU_CRYPTO STREQUAL "small" OR QU_BUILD_TOOL) # (keys are made and used with these always)
     target_link_libraries(qupdate PRIVATE qu_mbedtls) # its settings and names are no business of the user's
-    if(QU_BUILD_TOOL OR NOT QU_REQUIRE STREQUAL "p-256")
+    if(QU_BUILD_TOOL OR NOT QU_REQUIRE STREQUAL "p-384")
         qu_source(QU_MLDSA "${QU_MLDSA_DIR}" qu_mldsa_source
             https://github.com/pq-code-package/mldsa-native/archive/refs/tags/v2.1.0.tar.gz
             6983c47f9df878dc327d09bf512ccbf092b8077f8dcde8c7c4c43935f5220a5f)

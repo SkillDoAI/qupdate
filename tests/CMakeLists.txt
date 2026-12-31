@@ -39,10 +39,10 @@ foreach(crypto IN LISTS cryptos)
         set(nomem QU_TEST_NOMEM)
     endif()
     qu_variant(${crypto} ${crypto} ${nomem})
-    qu_variant(${crypto}_p256 ${crypto} ${nomem} QU_REQUIRE_P256_ONLY)
+    qu_variant(${crypto}_p384 ${crypto} ${nomem} QU_REQUIRE_P384_ONLY)
     qu_variant(${crypto}_mldsa65 ${crypto} ${nomem} QU_REQUIRE_MLDSA65_ONLY)
     qu_variant(${crypto}_later ${crypto} ${nomem} QU_TEST_KIND)
-    qu_variant(${crypto}_later_p256 ${crypto} ${nomem} QU_TEST_KIND QU_REQUIRE_P256_ONLY)
+    qu_variant(${crypto}_later_p384 ${crypto} ${nomem} QU_TEST_KIND QU_REQUIRE_P384_ONLY)
     foreach(t test_vectors test_threads fuzz)
         add_executable(${t}_${crypto} ${t}.c)
         target_link_libraries(${t}_${crypto} PRIVATE qu_${crypto} Threads::Threads)
@@ -57,7 +57,7 @@ endforeach()
 
 # Programs as they were written for earlier versions, with today's library. With QU_WERROR a warning
 # is an error, but not the one that something is given up
-foreach(version 0_1)
+foreach(version 0_3)
     add_executable(old_${version} old/v${version}.c)
     target_link_libraries(old_${version} PRIVATE qupdate)
     if(QU_BUILD_FETCH)
@@ -82,7 +82,7 @@ target_include_directories(test_hash PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(test_hash PRIVATE qu_mbedtls)
 target_compile_options(test_hash PRIVATE ${warnings})
 set_target_properties(test_hash PROPERTIES C_STANDARD 11)
-target_compile_definitions(test_hash PRIVATE QU_REQUIRE_P256_ONLY)
+target_compile_definitions(test_hash PRIVATE QU_REQUIRE_P384_ONLY)
 add_test(NAME hash COMMAND test_hash)
 
 if(QU_BUILD_FUZZ)
@@ -102,7 +102,7 @@ if(DEFINED CMAKE_C_EXTENSIONS)
 endif()
 
 # In somebody else's project
-set(leaks OFF flags settings QU_REQUIRE_P256_ONLY MBEDTLS_USER_CONFIG_FILE)
+set(leaks OFF flags settings QU_REQUIRE_P384_ONLY MBEDTLS_USER_CONFIG_FILE)
 if(NOT MSVC)
     list(APPEND leaks config)
 endif()
@@ -120,11 +120,11 @@ set_tests_properties(embed-MBEDTLS_USER_CONFIG_FILE PROPERTIES PASS_REGULAR_EXPR
 if(NOT MSVC)
     set_tests_properties(embed-config PROPERTIES PASS_REGULAR_EXPRESSION "MBEDTLS_CONFIG_FILE is somebody else's")
 endif()
-set_tests_properties(embed-QU_REQUIRE_P256_ONLY PROPERTIES PASS_REGULAR_EXPRESSION "QU_REQUIRE_MLDSA65_ONLY: one of them")
+set_tests_properties(embed-QU_REQUIRE_P384_ONLY PROPERTIES PASS_REGULAR_EXPRESSION "QU_REQUIRE_MLDSA65_ONLY: one of them")
 
 # Without the signing part, as in a program that only checks
 foreach(crypto IN LISTS cryptos)
-    foreach(policy p-256+ml-dsa-65 p-256 ml-dsa-65)
+    foreach(policy p-384+ml-dsa-65 p-384 ml-dsa-65)
         add_test(NAME verify-${crypto}-${policy} COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             ${CMAKE_CURRENT_SOURCE_DIR}/verify ${CMAKE_CURRENT_BINARY_DIR}/verify-${crypto}-${policy}
             --build-generator ${CMAKE_GENERATOR} --build-options -DQU_DIR=${PROJECT_SOURCE_DIR}

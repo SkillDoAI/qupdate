@@ -18,6 +18,7 @@
 #endif
 
 #define MBEDTLS_SHA256_C
+#define MBEDTLS_SHA384_C
 /* What the processor can do itself; the library asks it first. (On a Mac all of them can.) */
 #if defined __GNUC__ && defined __aarch64__ && defined __ARM_NEON && \
     (defined __linux__ || defined __APPLE__)
@@ -38,7 +39,7 @@
 #endif
 #define MBEDTLS_BIGNUM_C
 #define MBEDTLS_ECP_C
-#define MBEDTLS_ECP_DP_SECP256R1_ENABLED
+#define MBEDTLS_ECP_DP_SECP384R1_ENABLED
 #define MBEDTLS_ECP_NIST_OPTIM
 #define MBEDTLS_ECDSA_C
 #define MBEDTLS_ASN1_PARSE_C
@@ -91,14 +92,13 @@
 #define MBEDTLS_CHACHAPOLY_C
 #define MBEDTLS_SHA1_C
 #define MBEDTLS_SHA224_C
-#define MBEDTLS_SHA384_C
 #define MBEDTLS_SHA512_C
 #define MBEDTLS_HKDF_C
 #define MBEDTLS_RSA_C
 #define MBEDTLS_PKCS1_V15
 #define MBEDTLS_PKCS1_V21
 #define MBEDTLS_ECDH_C
-#define MBEDTLS_ECP_DP_SECP384R1_ENABLED
+#define MBEDTLS_ECP_DP_SECP256R1_ENABLED /* what most servers have */
 #define MBEDTLS_ECP_DP_SECP521R1_ENABLED
 #define MBEDTLS_ECP_DP_CURVE25519_ENABLED
 #ifndef QU_WITH_SIGN

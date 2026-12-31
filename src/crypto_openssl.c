@@ -1,4 +1,4 @@
-/* crypto_openssl.c - crypto.h with OpenSSL: 3.5 or later, or 3.0 to check p-256 alone, without the
+/* crypto_openssl.c - crypto.h with OpenSSL: 3.5 or later, or 3.0 to check p-384 alone, without the
  * tool
  *
  * SPDX-License-Identifier: MIT
@@ -16,7 +16,7 @@
 
 #if defined QU_NEED_MLDSA65 && OPENSSL_VERSION_NUMBER < 0x30500000L
 #error \
-    "ML-DSA-65 needs OpenSSL 3.5 or later (or QU_CRYPTO=small, or both QU_REQUIRE=p-256 and QU_BUILD_TOOL=OFF)"
+    "ML-DSA-65 needs OpenSSL 3.5 or later (or QU_CRYPTO=small, or both QU_REQUIRE=p-384 and QU_BUILD_TOOL=OFF)"
 #endif
 
 /* No error is left in OpenSSL's queue, where a caller's TLS code would trip over it, and those that
@@ -51,7 +51,6 @@ static int verify(const char *type, const char *group, const unsigned char *pub,
     EVP_PKEY_CTX *kc = NULL;
     EVP_PKEY *key = NULL;
     EVP_MD_CTX *mc = NULL;
-    EVP_PKEY_CTX *raw = NULL;
     int r = -1;
     ERR_set_mark();
     if (group)
@@ -62,30 +61,23 @@ static int verify(const char *type, const char *group, const unsigned char *pub,
     if (!kc || EVP_PKEY_fromdata_init(kc) != 1 ||
         EVP_PKEY_fromdata(kc, &key, EVP_PKEY_PUBLIC_KEY, p) != 1)
         goto done; /* a trusted key that is no key: it can't be checked */
-    if (md) {      /* data is the hash */
-        raw = EVP_PKEY_CTX_new_from_pkey(NULL, key, NULL);
-        if (raw && EVP_PKEY_verify_init(raw) == 1 && EVP_PKEY_CTX_set_signature_md(raw, md) == 1)
-            r = EVP_PKEY_verify(raw, sig, sig_n, data, n) == 1;
-    } else {
-        mc = EVP_MD_CTX_new();
-        if (mc && EVP_DigestVerifyInit(mc, NULL, NULL, NULL, key) == 1)
-            r = EVP_DigestVerify(mc, sig, sig_n, data, n) == 1;
-    }
+    mc = EVP_MD_CTX_new();
+    if (mc && EVP_DigestVerifyInit(mc, NULL, md, NULL, key) == 1)
+        r = EVP_DigestVerify(mc, sig, sig_n, data, n) == 1;
     if (!r && in_trouble())
         r = -1;
 done:
     EVP_MD_CTX_free(mc);
-    EVP_PKEY_CTX_free(raw);
     EVP_PKEY_free(key);
     EVP_PKEY_CTX_free(kc);
     ERR_pop_to_mark();
     return r;
 }
 
-int qu_i_p256(const unsigned char *pub, const unsigned char sha256[32], const unsigned char *sig,
+int qu_i_p384(const unsigned char *pub, const void *content, size_t n, const unsigned char *sig,
               size_t sig_n)
 {
-    return verify("EC", "prime256v1", pub, QU_P256_PUB, EVP_sha256(), sha256, 32, sig, sig_n);
+    return verify("EC", "secp384r1", pub, QU_P384_PUB, EVP_sha384(), content, n, sig, sig_n);
 }
 
 #ifdef QU_NEED_MLDSA65

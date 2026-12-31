@@ -156,13 +156,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *in, size_t n)
         break;
     case 'a': /* a public key of a key service */
         *pub_text = 0;
-        MUST(qu_public_add(pub_text, "p-256", in, n) || strlen(pub_text) < sizeof pub_text);
+        MUST(qu_public_add(pub_text, "p-384", in, n) || strlen(pub_text) < sizeof pub_text);
         *pub_text = 0;
         MUST(qu_public_add(pub_text, "ml-dsa-65", in, n) || strlen(pub_text) < sizeof pub_text);
         break;
-    case 'd': /* a P-256 signature of a key service */
+    case 'd': /* a P-384 signature of a key service */
         out = 0;
-        MUST(qu_attach((char *)pub.b, pub.n, "p-256", in, n, "else", 4, made, &out));
+        MUST(qu_attach((char *)pub.b, pub.n, "p-384", in, n, "else", 4, made, &out));
         break;
     case 'x': /* a secret key file; its rounds are limited, but slow: format only, mostly */
         if (n < 400) {

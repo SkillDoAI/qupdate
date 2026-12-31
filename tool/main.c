@@ -65,7 +65,7 @@ static const char USAGE[] =
     "KIND=SIGNATURE...\n"
     "\n"
     "PASS: --pass-file FILE or --pass-env VARIABLE, for the key before it. Otherwise the variable\n"
-    "QU_PASSPHRASE is used if it is set, or the terminal asks. KIND: p-256 or ml-dsa-65.\n"
+    "QU_PASSPHRASE is used if it is set, or the terminal asks. KIND: p-384 or ml-dsa-65.\n"
     "--release: signs a few lines that name FILE's product, version, platform, size and SHA-256.\n"
     "Without it FILE itself is what is signed, up to 64 KB.\n";
 
@@ -601,14 +601,12 @@ static size_t key_of(const char *pub, unsigned char blob[QU_KEYS_MAX])
 static void check_first(const char *name, const struct content *c, const unsigned char *sig,
                         size_t n)
 {
-    unsigned char blob[QU_KEYS_MAX], sha256[32], id[QU_ID_BYTES];
+    unsigned char blob[QU_KEYS_MAX], id[QU_ID_BYTES];
     struct qu_keys k;
     struct qu_records r;
     int p, i, j, good = 0;
     if (!n || o.release[0])
         return;
-    if (qu_i_sha256(c->data, c->n, sha256))
-        must(QU_SIGN_FAILED, name);
     if (qu_i_read_signature(sig, n, &r))
         die("%s is damaged", name);
     for (p = 0; p < o.pub_n; p++) {
@@ -628,7 +626,7 @@ static void check_first(const char *name, const struct content *c, const unsigne
                 if (s->data.n < kind->sig_min || s->data.n > kind->sig_max)
                     die("%s is damaged", name);
                 if (part->data.n == kind->pub)
-                    fits = kind->check(part->data.p, c->data, c->n, sha256, s->data.p, s->data.n);
+                    fits = kind->check(part->data.p, c->data, c->n, s->data.p, s->data.n);
                 if (fits < 0) /* that couldn't be found out */
                     must(QU_SIGN_FAILED, name);
                 if (!fits)
@@ -992,6 +990,8 @@ static void show(void)
         show_keys(k, keys_n);
     } else if (!(secret = qu_i_key_shape((char *)b, n))) {
         printf("secret key, encrypted: checkkey opens it\n");
+    } else if (secret == QU_SIGN_KIND) {
+        printf("secret key, with a kind not known here: another version of qupdate opens it\n");
     } else {
         must(bad == QU_SIGN_FAILED || secret == QU_SIGN_FAILED ? QU_SIGN_FAILED : 0, o.rest[0]);
         die("%s is none of our files, or damaged", o.rest[0]);
@@ -1014,7 +1014,7 @@ static char *kind_and_file(const char *arg, const char **file)
             *file = eq + 1;
             return kind;
         }
-    die("no kind %s; there are p-256 and ml-dsa-65", kind);
+    die("no kind %s; there are p-384 and ml-dsa-65", kind);
 }
 
 static void makepub(void)

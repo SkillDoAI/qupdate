@@ -88,9 +88,9 @@ ok "$T" checkkey one.key --pass-env ONE
 # an option that would do nothing
 no "$T" newkey three --pass-env TWO --pub one.pub
 said "isn't for this command"
-no "$T" checkkey one.key --only p-256 --pass-file one.txt
+no "$T" checkkey one.key --only p-384 --pass-file one.txt
 said "isn't for this command"
-no "$T" sign --key one.key --pass-file one.txt --only p-256 $REL app.tgz
+no "$T" sign --key one.key --pass-file one.txt --only p-384 $REL app.tgz
 said "isn't for this command"
 no "$T" sign --key one.key --pass-file one.txt --trusted-keys $REL app.tgz
 said "not both"
@@ -132,7 +132,7 @@ no "$T" verify --pub one.pub $REL $REL several
 said "only once"
 no "$T" verify --keys same.keys --keys alone.keys $REL several
 said "only once"
-no "$T" newkey three --pass-env TWO --only p-256 --only ml-dsa-65
+no "$T" newkey three --pass-env TWO --only p-384 --only ml-dsa-65
 said "only once"
 no "$T" keys three.h --c-array A --c-array B one.pub
 said "only once"
@@ -257,13 +257,13 @@ said "one FILE"
 no "$T" verify --pub one.pub $REL debug.tgz app.tgz
 said "one FILE"
 ok "$T" keys only.bin only.pub
-said "has no p-256 part"
+said "has no p-384 part"
 no "$T" verify --keys both.bin --pub one.pub $REL app.tgz
 said "not both"
 cp app.tgz.sig keep.sig
 ok "$T" sign --add --key only.key --pass-env TWO $REL app.tgz
 ok "$T" verify --pub only.pub $REL app.tgz
-said "has no p-256 part"
+said "has no p-384 part"
 ok "$T" verify --pub one.pub $REL app.tgz
 if grep -q "has no" out; then
     echo "FAIL: a note for a key with both"
@@ -356,6 +356,22 @@ cmp trusted.bin again.bin || {
     fails=$((fails + 1))
 }
 
+# what 0.1 and 0.2 made, with P-256: ML-DSA alone is there, and isn't enough
+mkdir p256 && cp "$G"_p256/* p256/
+no "$T" verify --keys p256/trusted.bin --release app 1.0 any p256/app.txt
+said "can't be checked here"
+said "has no p-384 part"
+no "$T" verify --pub p256/test-1.pub p256/message.txt
+said "can't be checked here"
+no "$T" checkkey p256/test-1.key p256/test-1.pub --pass-file golden.txt
+said "no such kind of signature"
+no "$T" sign --key p256/test-1.key --pass-file golden.txt app.txt
+said "no such kind of signature"
+ok "$T" show p256/test-1.pub
+said "kind 1, not known here"
+ok "$T" show p256/test-1.key
+said "a kind not known here"
+
 # no stdout or stderr, and a full disk
 if [ ! "$windows" ]; then
     n=$((n + 1))
@@ -429,7 +445,7 @@ no "$T" verify --keys hello hello
 said "public keys are damaged"
 no "$T" verify --keys zeros hello
 said "too large"
-no "$T" makepub bad.pub p-256=missing
+no "$T" makepub bad.pub p-384=missing
 said "no missing"
 no "$T" keys nowhere/bad.keys one.pub
 said "nowhere/bad.keys: "
@@ -470,7 +486,7 @@ said 'product a.xc2.x9b2J.xe2.x80.xaeb.x1b.2J$'
 {
     # the lines and nothing behind them, or too much
     ok "$T" tosign --pub one.pub $REL app.tgz
-    cp app.tgz.p-256.message app.tgz.old
+    cp app.tgz.p-384.message app.tgz.old
     rm -f app.tgz.sig # (app.tgz was changed above)
     ok "$T" sign --key one.key --pass-file one.txt $REL app.tgz
     cp app.tgz.sig app.tgz.whole
@@ -552,7 +568,7 @@ no "$T" newkey a b
 said "one NAME"
 no "$T" newkey new --only rot13 --pass-env TWO
 said "no such kind"
-for kinds in "" + p-256+ +p-256 p-256+rot13 p-256+p-256 p-256,ml-dsa-65 p-25 p-2566 "ml-dsa-65 "; do
+for kinds in "" + p-384+ +p-384 p-384+rot13 p-384+p-384 p-384,ml-dsa-65 p-38 p-3844 p-256 "ml-dsa-65 "; do
     no "$T" newkey new --only "$kinds" --pass-env TWO
     said "no such kind"
 done
@@ -560,9 +576,9 @@ done
     echo "FAIL: a key of kinds that there aren't"
     fails=$((fails + 1))
 }
-ok "$T" newkey pair --only ml-dsa-65+p-256 --pass-env TWO
+ok "$T" newkey pair --only ml-dsa-65+p-384 --pass-env TWO
 ok "$T" show pair.pub
-said "p-256"
+said "p-384"
 said "ml-dsa-65"
 ok "$T" checkkey pair.key pair.pub --pass-env TWO
 ok "$T" keys pair.bin pair.pub
@@ -604,7 +620,7 @@ no "$T" show a b
 said "show: one FILE"
 no "$T" makepub bad.pub
 said "makepub: OUT.pub"
-no "$T" makepub bad.pub p-256
+no "$T" makepub bad.pub p-384
 said "KIND=FILE"
 no "$T" makepub bad.pub rot13=one.pub
 said "no kind"
@@ -612,14 +628,14 @@ no "$T" tosign hello
 said "tosign: --pub"
 no "$T" tosign --pub one.pub --pub two.pub hello
 said "tosign: --pub"
-no "$T" attach hello p-256=x
+no "$T" attach hello p-384=x
 said "attach: --pub"
 no "$T" attach --pub one.pub hello
 said "attach: --pub"
-no "$T" attach --pub one.pub --pub two.pub hello p-256=x
+no "$T" attach --pub one.pub --pub two.pub hello p-384=x
 said "a second --pub"
 cp hello fresh
-no "$T" attach --pub one.pub $REL fresh p-256=missing
+no "$T" attach --pub one.pub $REL fresh p-384=missing
 said "no missing"
 cp hello ./--add
 ok "$T" sign --key one.key --pass-file one.txt -- --add
@@ -632,38 +648,38 @@ for O in "${OPENSSL:-openssl}" /opt/homebrew/opt/openssl/bin/openssl /usr/local/
 done
 openssl() { "$O" "$@"; }
 if openssl genpkey -algorithm ML-DSA-65 -out m.pem 2>/dev/null; then
-    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out p.pem
+    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out p.pem
     ok openssl pkey -in p.pem -pubout -outform DER -out p.der
     ok openssl pkey -in m.pem -pubout -out m.pub
-    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out p384.pem
-    ok openssl pkey -in p384.pem -pubout -outform DER -out p384.der
-    ok "$T" makepub kms.pub p-256=p.der ml-dsa-65=m.pub
-    no "$T" makepub bad.pub p-256=p.der p-256=p.der
-    said "a second p-256 key"
-    no "$T" makepub bad.pub p-256=p384.der
+    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out p256.pem
+    ok openssl pkey -in p256.pem -pubout -outform DER -out p256.der
+    ok "$T" makepub kms.pub p-384=p.der ml-dsa-65=m.pub
+    no "$T" makepub bad.pub p-384=p.der p-384=p.der
+    said "a second p-384 key"
+    no "$T" makepub bad.pub p-384=p256.der
     said "not a file of this kind"
-    no "$T" makepub bad.pub p-256=m.pub
+    no "$T" makepub bad.pub p-384=m.pub
     said "not a file of this kind"
     no "$T" makepub bad.pub ml-dsa-65=p.der
     said "not a file of this kind"
     for how in digest message; do
-        rm -f app.tgz.sig app.tgz.p-256.* app.tgz.ml-dsa-65.* p.sig m.sig
+        rm -f app.tgz.sig app.tgz.p-384.* app.tgz.ml-dsa-65.* p.sig m.sig
         ok "$T" tosign --pub kms.pub $REL app.tgz
-        ok openssl pkeyutl -sign -inkey p.pem -in app.tgz.p-256.digest -pkeyopt digest:sha256 -out p.sig
+        ok openssl pkeyutl -sign -inkey p.pem -in app.tgz.p-384.digest -pkeyopt digest:sha384 -out p.sig
         if [ $how = digest ]; then
             ok openssl pkeyutl -sign -inkey m.pem -in app.tgz.ml-dsa-65.digest -pkeyopt mu:1 -out m.sig
         else
             ok openssl pkeyutl -sign -rawin -inkey m.pem -in app.tgz.ml-dsa-65.message -out m.sig
         fi
-        no "$T" attach --pub one.pub $REL app.tgz p-256=p.sig
+        no "$T" attach --pub one.pub $REL app.tgz p-384=p.sig
         said "isn't this key's"
-        no "$T" attach --pub kms.pub $REL app.tgz p-256=p.sig ml-dsa-65=p.sig
+        no "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig ml-dsa-65=p.sig
         said "isn't this key's"
         [ ! -e app.tgz.sig ] || {
             echo "FAIL: half a signature was written"
             fails=$((fails + 1))
         }
-        ok "$T" attach --pub kms.pub $REL app.tgz p-256=p.sig
+        ok "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig
         said "lacks the ml-dsa-65 signature"
         no "$T" verify --pub kms.pub $REL app.tgz
         said "can't be checked here"
@@ -674,7 +690,7 @@ if openssl genpkey -algorithm ML-DSA-65 -out m.pem 2>/dev/null; then
         }
         ok "$T" verify --pub kms.pub $REL app.tgz
         rm app.tgz.sig
-        ok "$T" attach --pub kms.pub $REL app.tgz p-256=p.sig ml-dsa-65=m.sig
+        ok "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig ml-dsa-65=m.sig
         ok "$T" verify --pub kms.pub $REL app.tgz
         ok "$T" sign --add --key one.key --pass-file one.txt $REL app.tgz
         ok "$T" verify --pub kms.pub $REL app.tgz

@@ -30,7 +30,7 @@ done >stray
 cat >required.c <<'C'
 #include <qupdate.h>
 #include <string.h>
-int main(void) { return strcmp(qu_required(), "p-256+ml-dsa-65") != 0; }
+int main(void) { return strcmp(qu_required(), "p-384+ml-dsa-65") != 0; }
 C
 crypto= # with QU_CRYPTO=openssl: the one it was built with
 if grep -q '^QU_CRYPTO:[A-Z]*=openssl$' "$cache"; then
@@ -57,10 +57,10 @@ for f in required.c check.c "$here/../examples/check_release.c"; do
     # shellcheck disable=SC2086 # CC may bring an option, and crypto be empty
     $cc -I"$prefix/include" "$f" "$lib/libqupdate.a" "$lib/libqu_mbedtls.a" $crypto -o "$(basename "$f" .c)"
 done
-./required || bad "qu_required() isn't p-256+ml-dsa-65"
+./required || bad "qu_required() isn't p-384+ml-dsa-65"
 
 echo "an archive" >app
-for kind in both p-256 ml-dsa-65; do
+for kind in both p-384 ml-dsa-65; do
     only=
     [ $kind = both ] || only="--only $kind"
     # shellcheck disable=SC2086

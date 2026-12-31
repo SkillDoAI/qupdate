@@ -1,0 +1,5 @@
+*.bin binary
+*.sig binary
+*.txt -text
+*.key -text
+*.pub -text

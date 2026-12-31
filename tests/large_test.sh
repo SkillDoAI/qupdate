@@ -51,7 +51,7 @@ head -c 16384 more >longest
 head -c 16385 more >longer
 example "$C" app 1 any app app.sig longest >said 2>&1 || bad "trusted keys with zeros behind them"
 # a next key that couldn't replace anything doesn't matter to the one in use
-{ "$T" newkey half --only p-256 && "$T" keys whole-half k.pub half.pub; } >said 2>&1 || bad "no keys"
+{ "$T" newkey half --only p-384 && "$T" keys whole-half k.pub half.pub; } >said 2>&1 || bad "no keys"
 example "$C" app 1 any app app.sig whole-half >said 2>&1 || bad "refused for the next key"
 for keys in missing k.pub app.sig cut longer; do
     example "$C" app 1 any app app.sig $keys >said 2>&1

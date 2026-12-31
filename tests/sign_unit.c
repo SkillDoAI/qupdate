@@ -13,11 +13,11 @@ int main(void)
     static char text[QU_KEY_FILE_MAX + 1], name[QU_KEY_FILE_MAX];
     size_t n = 0, most = QU_KEYS_MAX - QU_HEAD - 4 - QU_KEY_RECORD, i;
     /* a part that fits exactly, and one byte more */
-    EQ(add_part(blob, &n, QU_KIND_P256, data, most + 1), QU_SIGN_ROOM);
+    EQ(add_part(blob, &n, QU_KIND_MLDSA65, data, most + 1), QU_SIGN_ROOM);
     EQ(n, 0);
-    EQ(add_part(blob, &n, QU_KIND_P256, data, most), 0);
+    EQ(add_part(blob, &n, QU_KIND_MLDSA65, data, most), 0);
     EQ(n, sizeof blob);
-    EQ(add_part(blob, &n, QU_KIND_MLDSA65, data, 0), QU_SIGN_ROOM);
+    EQ(add_part(blob, &n, QU_KIND_P384, data, 0), QU_SIGN_ROOM);
     /* a text: whatever its length, it fits with its last line and the 0 behind it, or is refused */
     text[QU_KEY_FILE_MAX] = 'x';
     for (i = 0; i < sizeof data; i++) {

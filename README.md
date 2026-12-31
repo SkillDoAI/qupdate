@@ -9,10 +9,15 @@ A small C library and two programs for software that updates itself.
 It brings and it checks. Where a file may come from, what it replaces and whether it is installed at all is up to
 your program.
 
-A release is signed twice: with ECDSA P-256, which is well tried, and with ML-DSA-65 (FIPS 204), which
+A release is signed twice: with ECDSA P-384, which is well tried, and with ML-DSA-65 (FIPS 204), which
 holds up against a quantum computer. Both must be good, and by the same key. Your program never says so
 itself: it hands over the content, the signature and its trusted keys, and gets an answer. If the kinds
 of signature change one day, the library changes and your program doesn't (unless it compares `qu_required()`).
+
+Why these two: on 30 December 2026 NSA, NIST, CISA and others
+[asked for a quick move](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)
+from P-256, Ed25519 and other elliptic curves to post-quantum signatures, P-384 and P-521 excepted. ML-DSA is
+NIST's post-quantum standard, and P-384 stands beside it in case a flaw is found in that.
 
 ## Quick start
 
@@ -173,8 +178,8 @@ a project use this library, the first one to add it settles that for all; `qu_re
 
 | Option | Default | |
 |---|---|---|
-| `QU_REQUIRE` | `p-256+ml-dsa-65` | what a signature must have; also `ml-dsa-65` or `p-256` alone |
-| `QU_CRYPTO` | `small` | `small`: mbedTLS and mldsa-native, built in. `openssl`: yours, 3.5 or later; 3.0 will do to check `p-256` alone, without the tool |
+| `QU_REQUIRE` | `p-384+ml-dsa-65` | what a signature must have; also `ml-dsa-65` or `p-384` alone |
+| `QU_CRYPTO` | `small` | `small`: mbedTLS and mldsa-native, built in. `openssl`: yours, 3.5 or later; 3.0 will do to check `p-384` alone, without the tool |
 | `QU_BUILD_TOOL` | on by itself, off in your project | `qupdate` and the signing library |
 | `QU_BUILD_FETCH` | off | `qupdate-fetch` and the download library |
 | `QU_MBEDTLS_DIR`, `QU_MLDSA_DIR` | | unpacked sources of these; otherwise they are downloaded and checked against a hash |
@@ -184,7 +189,7 @@ What is required is settled when the library is built. Nothing that comes from a
 
 To copy files instead, the check with OpenSSL is `include/qupdate.h` and `src/blob.h`, `check.c`,
 `crypto.h`, `crypto_openssl.c`; for `qu_release_open` also `release_file.h` and `release_file.c`. For one kind of signature only, define `QU_REQUIRE_MLDSA65_ONLY` or
-`QU_REQUIRE_P256_ONLY` for all of them. Everything is C11 with a plain C interface that C++ can include.
+`QU_REQUIRE_P384_ONLY` for all of them. Everything is C11 with a plain C interface that C++ can include.
 
 After `make install`, without CMake: `cc teapot.c -lqupdate -lqu_mbedtls`; built with `QU_CRYPTO=openssl`, `-lcrypto`
 too. For the downloader, `-lqupdate_fetch` before them.

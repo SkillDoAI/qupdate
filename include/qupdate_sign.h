@@ -40,11 +40,11 @@ enum qu_sign_error {
 /** A short English phrase. */
 const char *qu_sign_error_text(int error);
 
-/** The kinds there are, by number from 0; NULL after the last. "p-256", "ml-dsa-65". */
+/** The kinds there are, by number from 0; NULL after the last. "ml-dsa-65", "p-384". */
 const char *qu_kind_name(int i);
 
 /** A new key. only: NULL for the usual kinds (today every one), or the names of those it is to
- * have: "p-256", or "p-256+ml-dsa-65". Both texts end in a NUL. */
+ * have: "p-384", or "p-384+ml-dsa-65". Both texts end in a NUL. */
 QU_MUST_CHECK int qu_key_new(const char *only, const char *pass, size_t pass_n,
                              char secret[QU_KEY_FILE_MAX], char pub[QU_KEY_FILE_MAX]);
 
@@ -66,13 +66,13 @@ QU_MUST_CHECK int qu_key_sign(const struct qu_key *key, const void *content, siz
 /** @name A key whose secret parts are somewhere else, such as a key service
  * @{ */
 
-/** What has to be signed there. As a digest: the SHA-256 for p-256, the 64-byte "external mu" for
+/** What has to be signed there. As a digest: the SHA-384 for p-384, the 64-byte "external mu" for
  * ml-dsa-65 (QU_SIGN_KIND for a kind that has none). Otherwise the content itself. *out_n: room,
  * then length. */
 QU_MUST_CHECK int qu_to_sign(const char *pub, size_t pub_n, const char *kind, int digest,
                              const void *content, size_t content_n, unsigned char *out,
                              size_t *out_n);
-/** Puts a signature made there into sig, once it has been checked. raw is DER for p-256, the plain
+/** Puts a signature made there into sig, once it has been checked. raw is DER for p-384, the plain
  * 3309 bytes for ml-dsa-65. What *sig_n says is in sig already stays, as in qu_key_sign. */
 QU_MUST_CHECK int qu_attach(const char *pub, size_t pub_n, const char *kind, const void *raw,
                             size_t raw_n, const void *content, size_t content_n,

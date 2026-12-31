@@ -136,9 +136,9 @@ This is an example to start from. It has not been run.
 The secret parts are made in the service and stay there. Take each public key out once and put them together:
 
 ```sh
-aws kms get-public-key --key-id alias/teapot-p256  --query PublicKey --output text | base64 -d > p256.der
+aws kms get-public-key --key-id alias/teapot-p384  --query PublicKey --output text | base64 -d > p384.der
 aws kms get-public-key --key-id alias/teapot-mldsa --query PublicKey --output text | base64 -d > mldsa.der
-qupdate makepub teapot-1.pub p-256=p256.der ml-dsa-65=mldsa.der
+qupdate makepub teapot-1.pub p-384=p384.der ml-dsa-65=mldsa.der
 ```
 
 `teapot-1.pub` is then a public key file like any other. For each release, write out what has to be signed,
@@ -147,13 +147,13 @@ let the service sign it, and put the signatures into the `.sig`:
 ```sh
 f=teapot-1.4-linux-x64.tar.gz
 qupdate tosign --pub teapot-1.pub --release teapot 1.4 linux-x64 $f
-aws kms sign --key-id alias/teapot-p256 --signing-algorithm ECDSA_SHA_256 \
-    --message-type DIGEST --message fileb://$f.p-256.digest \
-    --query Signature --output text | base64 -d > p256.sig
+aws kms sign --key-id alias/teapot-p384 --signing-algorithm ECDSA_SHA_384 \
+    --message-type DIGEST --message fileb://$f.p-384.digest \
+    --query Signature --output text | base64 -d > p384.sig
 aws kms sign --key-id alias/teapot-mldsa --signing-algorithm ML_DSA_SHAKE_256 \
     --message-type EXTERNAL_MU --message fileb://$f.ml-dsa-65.digest \
     --query Signature --output text | base64 -d > mldsa.sig
-qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f p-256=p256.sig ml-dsa-65=mldsa.sig
+qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f p-384=p384.sig ml-dsa-65=mldsa.sig
 ```
 
 `attach` checks each signature first and writes nothing if one doesn't fit.
@@ -166,7 +166,7 @@ run. Go on only if its exit code is 0.
 
 | | `.digest` | `.message` |
 |---|---|---|
-| `p-256` | SHA-256, 32 bytes | the content |
+| `p-384` | SHA-384, 48 bytes | the content |
 | `ml-dsa-65` | the "external mu" of FIPS 204, 64 bytes | the content |
 
 Both give a signature that is checked the same way. AWS takes a content of up to 4096 bytes (`RAW`), which
@@ -227,13 +227,19 @@ today's library must still be able to take the release that brings it:
 Say programs trust A and B, both of the old kinds.
 
 1. Make C with the new version of `qupdate`, with parts of the old and the new kinds
-   (`newkey C --only p-256+ml-dsa-65+...`).
+   (`newkey C --only p-384+ml-dsa-65+...`).
 2. The release that brings the new library trusts B and C, and is signed with B: the old programs take it.
 3. **Sign every release after it with both B and C**, not with B alone as in "Replacing a key": the new library wants
    the new kind, which only C has, and answers *cannot check* to B alone. The old one takes B and passes over the rest.
 4. Leave B out when no program with the old library is left.
 
 The new library never takes the old kind alone, so an attacker who can break the old kind gains nothing there.
+
+**From 0.1 or 0.2 to 0.3**, where P-384 took the place of P-256, no key can have both. Make new keys with 0.3,
+and let the first release with the new library trust only those. Sign it, and every one after it, twice: with the
+old key and the old `qupdate`, then with the new ones and `sign --add`.
+A program that reads its trusted keys from a signed file can't take the new list that way: no list is good for both
+libraries. The new list has to come with the new program, and take the old one's place.
 
 To add a signature to a release that has one, use `sign --add`. The first one isn't touched. The program
 of either version can do it. Without `--release` it also needs `--pub` with the first signer's public key, to
