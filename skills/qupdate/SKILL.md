@@ -27,13 +27,13 @@ the server, the version number too, is unproven.
 ```cmake
 include(FetchContent)
 set(QU_BUILD_FETCH ON) # for the downloader
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v...) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
+FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v0.3.0) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
 FetchContent_MakeAvailable(qupdate)
 target_link_libraries(app PRIVATE qupdate_fetch)
 ```
 
 Set `CMAKE_BUILD_TYPE` (Release), or checking is slow. The signing program isn't built inside another project. Build it
-first, with `make`, from a clone of the same version (`git clone --branch v... https://github.com/SkillDoAI/qupdate`; it
+first, with `make`, from a clone of the same version (`git clone --branch v0.3.0 https://github.com/SkillDoAI/qupdate`; it
 is `build/qupdate`): the keys are needed before the application can be built, and another version may sign in a way that
 the application refuses.
 
