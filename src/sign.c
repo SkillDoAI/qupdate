@@ -1,4 +1,4 @@
-/* sign.c - qupdate_sign.h, with mbedTLS and mldsa-native
+/* sign.c - qupdate_sign.h, with mbedTLS, mldsa-native and slhdsa-c
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -13,11 +13,9 @@
 #include "crypto_small.h"
 
 #include <mbedtls/base64.h>
-#include <mbedtls/ecdsa.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/pkcs5.h>
 #include <mbedtls/platform_util.h>
-#include <mbedtls/sha512.h>
 #ifndef QU_MBEDTLS_CONFIG_H
 #error "MBEDTLS_CONFIG_FILE is somebody else's"
 #endif
@@ -45,7 +43,7 @@
 #define PART 48 /* the longest secret */
 #define SEED 32 /* ML-DSA */
 
-static const unsigned KINDS[PARTS] = {QU_KIND_MLDSA65, QU_KIND_P384};
+static const unsigned KINDS[PARTS] = {QU_KIND_MLDSA87, QU_KIND_SLHDSA};
 static const size_t SECRET_N[PARTS] = {SEED, PART};
 static const char SECRET[] = "QUPDATE SECRET KEY", PUBLIC[] = "QUPDATE PUBLIC KEY";
 
@@ -101,15 +99,6 @@ int qu_i_random(uint8_t *out, size_t n)
 #endif
 }
 
-static int rng(void *p, unsigned char *out, size_t n)
-{
-    const int r = qu_i_random(out, n);
-    (void)p;
-    if (r)
-        qu_i_nomem = 1; /* wanting too: what was being checked isn't at fault */
-    return r;
-}
-
 const char *qu_sign_error_text(int e)
 {
     switch (e) {
@@ -148,7 +137,8 @@ static int index_of(const char *name)
     return -1;
 }
 
-/* "p-384+ml-dsa-65" as bits, or all of them for NULL; 0 if one is unknown or there twice */
+/* "ml-dsa-87+slh-dsa-sha2-128s" as bits, or all of them for NULL; 0 if one is unknown or there
+ * twice */
 static unsigned parts_named(const char *names)
 {
     unsigned all = 0;
@@ -242,29 +232,9 @@ static const struct qu_record *part_of(const struct qu_records *key, unsigned ki
     return NULL;
 }
 
-/* 0 if it is a point on the curve */
-static int p384_is_public(const unsigned char *pub)
-{
-    mbedtls_ecp_group g;
-    mbedtls_ecp_point q;
-    int r;
-    qu_i_nomem = 0;
-    mbedtls_ecp_group_init(&g);
-    mbedtls_ecp_point_init(&q);
-    r = mbedtls_ecp_group_load(&g, MBEDTLS_ECP_DP_SECP384R1) ? QU_SIGN_FAILED
-        : mbedtls_ecp_point_read_binary(&g, &q, pub, QU_P384_PUB) ||
-                mbedtls_ecp_check_pubkey(&g, &q)
-            ? QU_SIGN_FORMAT
-            : 0;
-    mbedtls_ecp_point_free(&q);
-    mbedtls_ecp_group_free(&g);
-    return r && qu_i_nomem ? QU_SIGN_FAILED : r;
-}
-
 static int one_key(const char *text, size_t n, unsigned char blob[QU_KEYS_MAX], size_t *blob_n,
                    struct qu_keys *k)
 {
-    const struct qu_record *part;
     int i;
     const int r = from_text(PUBLIC, text, n, blob, QU_KEYS_MAX, blob_n);
     if (r)
@@ -277,8 +247,7 @@ static int one_key(const char *text, size_t n, unsigned char blob[QU_KEYS_MAX], 
         if (kind && k->key[0].r[i].data.n != kind->pub)
             return QU_SIGN_FORMAT;
     }
-    part = part_of(&k->key[0], QU_KIND_P384);
-    return part ? p384_is_public(part->data.p) : 0;
+    return 0;
 }
 
 /* Adds a part to a blob with one key, or starts one; parts come in the order of their kinds */
@@ -300,72 +269,50 @@ static int add_part(unsigned char blob[QU_KEYS_MAX], size_t *n, unsigned kind,
 
 /* ---- the arithmetic ---- */
 
-static int p384_public(const unsigned char secret[PART], unsigned char pub[QU_P384_PUB])
-{
-    mbedtls_ecp_group g;
-    mbedtls_ecp_point q;
-    mbedtls_mpi d;
-    size_t n;
-    int r;
-    mbedtls_ecp_group_init(&g);
-    mbedtls_ecp_point_init(&q);
-    mbedtls_mpi_init(&d);
-    r = mbedtls_ecp_group_load(&g, MBEDTLS_ECP_DP_SECP384R1) ||
-        mbedtls_mpi_read_binary(&d, secret, PART) || mbedtls_ecp_check_privkey(&g, &d) ||
-        mbedtls_ecp_mul(&g, &q, &d, &g.G, rng, NULL) ||
-        mbedtls_ecp_point_write_binary(&g, &q, MBEDTLS_ECP_PF_UNCOMPRESSED, &n, pub, QU_P384_PUB);
-    mbedtls_mpi_free(&d);
-    mbedtls_ecp_point_free(&q);
-    mbedtls_ecp_group_free(&g);
-    return r ? -1 : 0;
-}
-
-static int p384_sign(const unsigned char secret[PART], const void *content, size_t content_n,
-                     unsigned char *sig, size_t *n)
-{
-    unsigned char sha384[48];
-    mbedtls_ecdsa_context c;
-    int r;
-    mbedtls_ecdsa_init(&c);
-    r = mbedtls_sha512(content, content_n, sha384, 1) ||
-        mbedtls_ecp_group_load(&c.MBEDTLS_PRIVATE(grp), MBEDTLS_ECP_DP_SECP384R1) ||
-        mbedtls_mpi_read_binary(&c.MBEDTLS_PRIVATE(d), secret, PART) ||
-        mbedtls_ecdsa_write_signature(&c, MBEDTLS_MD_SHA384, sha384, sizeof sha384, sig,
-                                      QU_P384_SIG_MAX, n, rng, NULL);
-    mbedtls_ecdsa_free(&c);
-    return r ? -1 : 0;
-}
-
 static int mldsa_public(const unsigned char seed[SEED], unsigned char *pub)
 {
-    unsigned char *sk = qu_mldsa_alloc(QU_MLDSA65_SECRET);
+    unsigned char *sk = qu_mldsa_alloc(QU_MLDSA87_SECRET);
     int r = -1;
     if (sk) {
         r = qu_mldsa_keypair_internal(pub, sk, seed);
-        wipe(sk, QU_MLDSA65_SECRET);
+        wipe(sk, QU_MLDSA87_SECRET);
     }
     qu_mldsa_free(sk);
     return r ? -1 : 0;
 }
 
 static int mldsa_sign(const unsigned char seed[SEED], const void *content, size_t n,
-                      unsigned char sig[QU_MLDSA65_SIG])
+                      unsigned char sig[QU_MLDSA87_SIG])
 {
-    unsigned char *sk = qu_mldsa_alloc(QU_MLDSA65_SECRET + QU_MLDSA65_PUB);
+    unsigned char *sk = qu_mldsa_alloc(QU_MLDSA87_SECRET + QU_MLDSA87_PUB);
     int r = -1;
     if (sk) {
-        r = qu_mldsa_keypair_internal(sk + QU_MLDSA65_SECRET, sk, seed) ||
+        r = qu_mldsa_keypair_internal(sk + QU_MLDSA87_SECRET, sk, seed) ||
             qu_mldsa_signature(sig, content, n, NULL, 0, sk);
-        wipe(sk, QU_MLDSA65_SECRET);
+        wipe(sk, QU_MLDSA87_SECRET);
     }
     qu_mldsa_free(sk);
     return r ? -1 : 0;
 }
 
-/* The public part from the secret one */
+/* The public part from the secret one; 0, or -1 */
 static int public_part(int i, const unsigned char secret[PART], unsigned char *pub)
 {
-    return i == 0 ? mldsa_public(secret, pub) : p384_public(secret, pub);
+    if (i == 0)
+        return mldsa_public(secret, pub);
+    qu_slhdsa_public(pub, secret);
+    return 0;
+}
+
+static int sign_part(int i, const unsigned char secret[PART], const struct qu_span *pub,
+                     const void *content, size_t n, unsigned char *sig)
+{
+    unsigned char random[16]; /* a mistake in one signature gives nothing away about the next */
+    if (i == 0)
+        return mldsa_sign(secret, content, n, sig);
+    if (qu_i_random(random, sizeof random))
+        return -1;
+    return qu_slhdsa_sign(sig, content, n, secret, pub->p, random);
 }
 
 /* ---- secret keys ----
@@ -400,7 +347,7 @@ int qu_key_new(const char *only, const char *pass, size_t pass_n, char secret[QU
 {
     unsigned char seen[256] = {0};
     unsigned char blob[SECRET_HEAD + QU_KEYS_MAX], parts[PARTS * PART],
-        *keys = blob + SECRET_HEAD, *part = qu_i_calloc(1, QU_MLDSA65_PUB);
+        *keys = blob + SECRET_HEAD, *part = qu_i_calloc(1, QU_MLDSA87_PUB);
     const unsigned wanted = parts_named(only);
     size_t n = 0, m = 0, total;
     size_t c;
@@ -416,14 +363,10 @@ int qu_key_new(const char *only, const char *pass, size_t pass_n, char secret[QU
         return wanted ? QU_SIGN_PASS : QU_SIGN_KIND;
     }
     for (i = 0; i < PARTS; i++) {
-        int tries = 0;
         if (!(wanted >> i & 1))
             continue;
-        do /* a P-384 number out of range: 1 in 2^194 */
-            if (qu_i_random(parts + m, SECRET_N[i]) || ++tries > 8)
-                goto done;
-        while (public_part(i, parts + m, part));
-        if (add_part(keys, &n, KINDS[i], part, qu_i_kind_of(KINDS[i])->pub))
+        if (qu_i_random(parts + m, SECRET_N[i]) || public_part(i, parts + m, part) ||
+            add_part(keys, &n, KINDS[i], part, qu_i_kind_of(KINDS[i])->pub))
             goto done;
         m += SECRET_N[i];
     }
@@ -499,7 +442,7 @@ int qu_key_open(const char *secret, size_t n, const char *pass, size_t pass_n, s
     size_t blob_n, pub_n, at = 0;
     int i, r = QU_SIGN_FAILED;
     *key = NULL;
-    if (!blob || !k || !(part = qu_i_calloc(1, QU_MLDSA65_PUB)))
+    if (!blob || !k || !(part = qu_i_calloc(1, QU_MLDSA87_PUB)))
         goto done;
     if ((r = secret_read(secret, n, blob, &blob_n, &keys)))
         goto done;
@@ -593,7 +536,7 @@ static int add_signature(const struct qu_record *part, const void *raw, size_t r
 int qu_key_sign(const struct qu_key *key, const void *content, size_t content_n,
                 unsigned char sig[QU_SIGNATURE_MAX], size_t *sig_n)
 {
-    unsigned char raw[QU_MLDSA65_SIG], *work;
+    unsigned char raw[QU_SLHDSA_SIG], *work; /* (the longest) */
     struct qu_keys k;
     size_t n = *sig_n;
     int i, r = QU_SIGN_FAILED;
@@ -606,15 +549,14 @@ int qu_key_sign(const struct qu_key *key, const void *content, size_t content_n,
     memcpy(work, sig, n);
     for (i = 0; i < PARTS; i++) {
         const struct qu_record *part = part_of(&k.key[0], KINDS[i]);
-        size_t raw_n = QU_MLDSA65_SIG;
         if (!part)
             continue;
-        if (i == 0 ? mldsa_sign(key->part[i], content, content_n, raw)
-                   : p384_sign(key->part[i], content, content_n, raw, &raw_n)) {
+        if (sign_part(i, key->part[i], &part->data, content, content_n, raw)) {
             r = QU_SIGN_FAILED;
             goto done;
         }
-        if ((r = add_signature(part, raw, raw_n, content, content_n, work, &n)))
+        if ((r = add_signature(part, raw, qu_i_kind_of(KINDS[i])->sig_max, content, content_n, work,
+                               &n)))
             goto done;
     }
     if (!r) {
@@ -653,7 +595,9 @@ int qu_to_sign(const char *pub, size_t pub_n, const char *kind, int digest, cons
     int r = public_part_of(pub, pub_n, kind, blob, &k, &part);
     if (r)
         return r;
-    need = !digest ? content_n : part->kind == QU_KIND_P384 ? 48 : 64;
+    if (digest && part->kind != QU_KIND_MLDSA87) /* FIPS 205 signs the content only */
+        return QU_SIGN_KIND;
+    need = digest ? 64 : content_n;
     if (content_n > QU_CONTENT_MAX || *out_n < need)
         return QU_SIGN_ROOM;
     *out_n = need;
@@ -662,8 +606,7 @@ int qu_to_sign(const char *pub, size_t pub_n, const char *kind, int digest, cons
             memcpy(out, content, content_n);
         return 0;
     }
-    r = part->kind == QU_KIND_P384 ? mbedtls_sha512(content, content_n, out, 1)
-                                   : qu_mldsa_mu(out, part->data.p, content, content_n);
+    r = qu_mldsa_mu(out, part->data.p, content, content_n);
     return r ? QU_SIGN_FAILED : 0;
 }
 
@@ -685,15 +628,14 @@ int qu_attach(const char *pub, size_t pub_n, const char *kind, const void *raw, 
 int qu_public_add(char pub[QU_KEY_FILE_MAX], const char *kind, const void *spki, size_t spki_n)
 {
     /* What stands before the key itself in DER, always the same */
-    static const unsigned char P384[] = {0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86,
-                                         0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
-                                         0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00};
-    static const unsigned char MLDSA65[] = {0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09,
+    static const unsigned char SLHDSA[] = {0x30, 0x30, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
+                                           0x01, 0x65, 0x03, 0x04, 0x03, 0x14, 0x03, 0x21, 0x00};
+    static const unsigned char MLDSA87[] = {0x30, 0x82, 0x0a, 0x32, 0x30, 0x0b, 0x06, 0x09,
                                             0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03,
-                                            0x12, 0x03, 0x82, 0x07, 0xa1, 0x00};
+                                            0x13, 0x03, 0x82, 0x0a, 0x21, 0x00};
     const int i = index_of(kind);
-    const unsigned char *head = i ? P384 : MLDSA65, *der = spki, *data;
-    const size_t head_n = i ? sizeof P384 : sizeof MLDSA65;
+    const unsigned char *head = i ? SLHDSA : MLDSA87, *der = spki, *data;
+    const size_t head_n = i ? sizeof SLHDSA : sizeof MLDSA87;
     unsigned char blob[QU_KEYS_MAX] = {0}, old[QU_KEYS_MAX], raw[4096];
     struct qu_keys k;
     size_t n = 0, old_n = 0;
@@ -710,8 +652,6 @@ int qu_public_add(char pub[QU_KEY_FILE_MAX], const char *kind, const void *spki,
     if (spki_n != head_n + qu_i_kind_of(KINDS[i])->pub || memcmp(der, head, head_n))
         return QU_SIGN_FORMAT;
     data = der + head_n;
-    if (KINDS[i] == QU_KIND_P384 && (r = p384_is_public(data)))
-        return r;
     n = 0;
     k.n = 0;
     if (*pub && (r = one_key(pub, strlen(pub), old, &old_n, &k)))

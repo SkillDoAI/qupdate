@@ -19,8 +19,8 @@
 #define QU_ID_BYTES 8     /* of a part: only says where to look */
 #define QU_RECORDS_MAX 16 /* in one signature, or in one key */
 
-/* 1 was P-256, up to 0.2.0: never to be used again */
-enum { QU_KIND_MLDSA65 = 2, QU_KIND_P384 = 3, QU_KIND_TEST = 0x7fff };
+/* 1 was P-256 and 2 ML-DSA-65, up to 0.2.0; 3 was P-384, in no release: never to be used again */
+enum { QU_KIND_MLDSA87 = 4, QU_KIND_SLHDSA = 5, QU_KIND_TEST = 0x7fff };
 
 struct qu_span {
     const unsigned char *p;
@@ -140,8 +140,8 @@ static inline int qu_i_read_keys(const void *keys, size_t n, struct qu_keys *out
 }
 
 /* In check.c, for the signing part too */
-#define QU_BIT_P384 1u
-#define QU_BIT_MLDSA65 2u
+#define QU_BIT_SLHDSA 1u
+#define QU_BIT_MLDSA87 2u
 #define QU_BIT_TEST 4u
 struct qu_kind {
     unsigned kind, bit;

@@ -1,4 +1,4 @@
-/* crypto_small.c - crypto.h with mbedTLS (SHA-256, P-384) and mldsa-native (ML-DSA-65)
+/* crypto_small.c - crypto.h with mbedTLS (SHA-256), mldsa-native (ML-DSA-87) and slhdsa-c (SLH-DSA)
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -7,9 +7,7 @@
 #include "crypto_small.h"
 #include "sha256_x86.h"
 
-#include <mbedtls/ecdsa.h>
 #include <mbedtls/sha256.h>
-#include <mbedtls/sha512.h>
 #ifndef QU_MBEDTLS_CONFIG_H
 #error "MBEDTLS_CONFIG_FILE is somebody else's"
 #endif
@@ -67,36 +65,22 @@ int qu_i_sha256(const void *data, size_t n, unsigned char out[32])
     return failed ? -1 : 0;
 }
 
-int qu_i_p384(const unsigned char *pub, const void *content, size_t n, const unsigned char *sig,
-              size_t sig_n)
-{
-    unsigned char sha384[48];
-    mbedtls_ecdsa_context c;
-    int key, r = 0;
-    qu_i_nomem = 0;
-    mbedtls_ecdsa_init(&c);
-    key = mbedtls_ecp_group_load(&c.MBEDTLS_PRIVATE(grp), MBEDTLS_ECP_DP_SECP384R1);
-    if (!key)
-        key = mbedtls_ecp_point_read_binary(&c.MBEDTLS_PRIVATE(grp), &c.MBEDTLS_PRIVATE(Q), pub,
-                                            QU_P384_PUB);
-    if (!key)
-        key = mbedtls_ecp_check_pubkey(&c.MBEDTLS_PRIVATE(grp), &c.MBEDTLS_PRIVATE(Q));
-    if (!key)
-        key = mbedtls_sha512(content, n, sha384, 1);
-    if (!key)
-        r = !mbedtls_ecdsa_read_signature(&c, sha384, sizeof sha384, sig, sig_n);
-    mbedtls_ecdsa_free(&c);
-    return key || qu_i_nomem ? -1 : r;
-}
-
-#ifdef QU_NEED_MLDSA65
-int qu_i_mldsa65(const unsigned char *pub, const void *content, size_t n,
-                 const unsigned char sig[QU_MLDSA65_SIG])
+#ifdef QU_NEED_MLDSA87
+int qu_i_mldsa87(const unsigned char *pub, const void *content, size_t n,
+                 const unsigned char sig[QU_MLDSA87_SIG])
 {
     int r;
     qu_i_nomem = 0;
     r = qu_mldsa_verify(sig, content, n, NULL, 0, pub);
     return qu_i_nomem ? -1 : r == 0;
+}
+#endif
+
+#ifdef QU_NEED_SLHDSA /* it takes no memory, so nothing can go wrong but the signature */
+int qu_i_slhdsa(const unsigned char *pub, const void *content, size_t n,
+                const unsigned char sig[QU_SLHDSA_SIG])
+{
+    return qu_slhdsa_verify(sig, QU_SLHDSA_SIG, content, n, NULL, 0, pub) == 0;
 }
 #endif
 

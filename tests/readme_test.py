@@ -1,4 +1,4 @@
-"""readme_test.py SOURCE BUILD MBEDTLS MLDSA [CMAKE-OPTION...] - the README's quick start, done as it is
+"""readme_test.py SOURCE BUILD MBEDTLS MLDSA SLHDSA [CMAKE-OPTION...] - the README's quick start, done as it is
 written, in a new folder. Only what comes from the network is there already.
 
 SPDX-License-Identifier: MIT
@@ -7,8 +7,8 @@ Copyright (c) 2026 SkillDoAI
 
 import os, re, shlex, shutil, subprocess, sys, tempfile
 
-source, build, mbedtls, mldsa = map(os.path.abspath, sys.argv[1:5])
-options = [o for o in sys.argv[5:] if not o.startswith("-DPOINTER")]
+source, build, mbedtls, mldsa, slhdsa = map(os.path.abspath, sys.argv[1:6])
+options = [o for o in sys.argv[6:] if not o.startswith("-DPOINTER")]
 with open(os.path.join(source, "README.md")) as f:
     text = f.read()
 with open(os.path.join(source, "skills/qupdate/SKILL.md")) as f:
@@ -62,7 +62,7 @@ try:
     put("CMakeLists.txt", cmake[0])
     configure, make = sh[3].splitlines()[0].split(" && ")
     more = ["-DFETCHCONTENT_SOURCE_DIR_QUPDATE=" + source, "-DQU_MBEDTLS_DIR=" + mbedtls]
-    more += ["-DQU_MLDSA_DIR=" + mldsa, *options]
+    more += ["-DQU_MLDSA_DIR=" + mldsa, "-DQU_SLHDSA_DIR=" + slhdsa, *options]
     configure += "".join(" " + shlex.quote(o) for o in more)
     said = run(configure + " && " + make + " -j4", here)
     if re.search(r"^ld: warning|teapot.*warning:", said, re.M):

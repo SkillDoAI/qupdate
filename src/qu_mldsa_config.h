@@ -1,4 +1,4 @@
-/* qu_mldsa_config.h - mldsa-native as this library uses it: ML-DSA-65 in portable C. Signing and
+/* qu_mldsa_config.h - mldsa-native as this library uses it: ML-DSA-87 in portable C. Signing and
  * keys only with the signing part.
  *
  * SPDX-License-Identifier: MIT
@@ -9,7 +9,7 @@
 
 #include "crypto_small.h"
 
-#define MLD_CONFIG_PARAMETER_SET 65
+#define MLD_CONFIG_PARAMETER_SET 87
 #define MLD_CONFIG_NAMESPACE_PREFIX qu_mldsa
 #define MLD_CONFIG_NO_ASM
 #define MLD_CONFIG_INTERNAL_API_QUALIFIER static

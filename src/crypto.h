@@ -1,5 +1,5 @@
 /* crypto.h - what the library needs from a crypto library. crypto_openssl.c and crypto_small.c
- * (mbedTLS and mldsa-native) each do all of it.
+ * (mbedTLS, mldsa-native and slhdsa-c) each do all of it.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -9,22 +9,25 @@
 
 #include "qupdate.h"
 
-#if !defined QU_REQUIRE_P384_ONLY || defined QU_ALL_KINDS
-#define QU_NEED_MLDSA65
+#if !defined QU_REQUIRE_SLHDSA_ONLY || defined QU_ALL_KINDS
+#define QU_NEED_MLDSA87
+#endif
+#if !defined QU_REQUIRE_MLDSA87_ONLY || defined QU_ALL_KINDS
+#define QU_NEED_SLHDSA
 #endif
 
-#define QU_P384_PUB 97      /* 04 X Y */
-#define QU_P384_SIG_MAX 104 /* DER */
-#define QU_MLDSA65_PUB 1952
-#define QU_MLDSA65_SIG 3309
+#define QU_MLDSA87_PUB 2592
+#define QU_MLDSA87_SIG 4627
+#define QU_SLHDSA_PUB 32 /* SLH-DSA-SHA2-128s */
+#define QU_SLHDSA_SIG 7856
 
 /* 0, or -1 */
 int qu_i_sha256(const void *data, size_t n, unsigned char out[32]);
 
 /* 1 good, 0 not good, -1 couldn't be done. "Out of memory" must never read as "not good". */
-int qu_i_p384(const unsigned char *pub, const void *content, size_t n, const unsigned char *sig,
-              size_t sig_n);
-int qu_i_mldsa65(const unsigned char *pub, const void *content, size_t n,
-                 const unsigned char sig[QU_MLDSA65_SIG]);
+int qu_i_mldsa87(const unsigned char *pub, const void *content, size_t n,
+                 const unsigned char sig[QU_MLDSA87_SIG]);
+int qu_i_slhdsa(const unsigned char *pub, const void *content, size_t n,
+                const unsigned char sig[QU_SLHDSA_SIG]);
 
 #endif

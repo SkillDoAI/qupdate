@@ -7,7 +7,7 @@
 #include "../test.h"
 #include "blob.h"
 
-enum { P384 = 1, MLDSA = 2 };
+enum { SLHDSA = 1, MLDSA = 2 };
 struct file {
     unsigned char b[QU_RELEASE_MAX];
     size_t n;
@@ -46,7 +46,7 @@ static struct file only(const struct file *sig, int parts)
     memcpy(f.b, "QUS1", 4);
     f.n = QU_HEAD;
     for (i = 0; i < r.n; i++)
-        if (parts & (r.r[i].kind == QU_KIND_P384 ? P384 : MLDSA)) {
+        if (parts & (r.r[i].kind == QU_KIND_SLHDSA ? SLHDSA : MLDSA)) {
             const size_t n = QU_SIG_RECORD + r.r[i].data.n;
             memcpy(f.b + f.n, r.r[i].data.p - QU_SIG_RECORD, n);
             f.n += n;
@@ -75,7 +75,8 @@ int main(int argc, char **argv)
     size_t i;
     if (argc != 3)
         return 2;
-    need = (strstr(argv[2], "p-384") ? P384 : 0) | (strstr(argv[2], "ml-dsa-65") ? MLDSA : 0);
+    need = (strstr(argv[2], "slh-dsa-sha2-128s") ? SLHDSA : 0) |
+           (strstr(argv[2], "ml-dsa-87") ? MLDSA : 0);
     CHECK(need && !strcmp(qu_required(), argv[2]));
     text = load(argv[1], "message.txt");
     sig = load(argv[1], "message.txt.sig");

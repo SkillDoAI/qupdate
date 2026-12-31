@@ -9,17 +9,17 @@
 #include <stdio.h>
 
 /* What a signature must have, settled when the library is built (CMake: QU_REQUIRE) */
-#if defined QU_REQUIRE_P384_ONLY + defined QU_REQUIRE_MLDSA65_ONLY + defined QU_REQUIRE_BOTH > 1
-#error "QU_REQUIRE_BOTH, QU_REQUIRE_P384_ONLY or QU_REQUIRE_MLDSA65_ONLY: one of them"
-#elif defined QU_REQUIRE_P384_ONLY
-#define REQUIRED_PRODUCT QU_BIT_P384
-#define REQUIRED_TEXT "p-384"
-#elif defined QU_REQUIRE_MLDSA65_ONLY
-#define REQUIRED_PRODUCT QU_BIT_MLDSA65
-#define REQUIRED_TEXT "ml-dsa-65"
+#if defined QU_REQUIRE_SLHDSA_ONLY + defined QU_REQUIRE_MLDSA87_ONLY + defined QU_REQUIRE_BOTH > 1
+#error "QU_REQUIRE_BOTH, QU_REQUIRE_SLHDSA_ONLY or QU_REQUIRE_MLDSA87_ONLY: one of them"
+#elif defined QU_REQUIRE_SLHDSA_ONLY
+#define REQUIRED_PRODUCT QU_BIT_SLHDSA
+#define REQUIRED_TEXT "slh-dsa-sha2-128s"
+#elif defined QU_REQUIRE_MLDSA87_ONLY
+#define REQUIRED_PRODUCT QU_BIT_MLDSA87
+#define REQUIRED_TEXT "ml-dsa-87"
 #else
-#define REQUIRED_PRODUCT (QU_BIT_P384 | QU_BIT_MLDSA65)
-#define REQUIRED_TEXT "p-384+ml-dsa-65"
+#define REQUIRED_PRODUCT (QU_BIT_MLDSA87 | QU_BIT_SLHDSA)
+#define REQUIRED_TEXT "ml-dsa-87+slh-dsa-sha2-128s"
 #endif
 /* QU_TEST_KIND: the library of some later year, with one more kind that is required. Tests only. */
 #ifdef QU_TEST_KIND
@@ -29,24 +29,25 @@
 #endif
 /* The signing part knows every kind, whatever is required */
 #ifdef QU_ALL_KINDS
-#define KNOWN (REQUIRED | QU_BIT_P384 | QU_BIT_MLDSA65)
+#define KNOWN (REQUIRED | QU_BIT_MLDSA87 | QU_BIT_SLHDSA)
 #else
 #define KNOWN REQUIRED
 #endif
 
-#if KNOWN & QU_BIT_P384
-static int check_p384(const unsigned char *pub, const void *content, size_t n,
-                      const unsigned char *sig, size_t sig_n)
+#if KNOWN & QU_BIT_SLHDSA
+static int check_slhdsa(const unsigned char *pub, const void *content, size_t n,
+                        const unsigned char *sig, size_t sig_n)
 {
-    return qu_i_p384(pub, content, n, sig, sig_n);
+    (void)sig_n;
+    return qu_i_slhdsa(pub, content, n, sig);
 }
 #endif
-#if KNOWN & QU_BIT_MLDSA65
-static int check_mldsa65(const unsigned char *pub, const void *content, size_t n,
+#if KNOWN & QU_BIT_MLDSA87
+static int check_mldsa87(const unsigned char *pub, const void *content, size_t n,
                          const unsigned char *sig, size_t sig_n)
 {
     (void)sig_n;
-    return qu_i_mldsa65(pub, content, n, sig);
+    return qu_i_mldsa87(pub, content, n, sig);
 }
 #endif
 #ifdef QU_TEST_KIND
@@ -62,14 +63,15 @@ static int check_test(const unsigned char *pub, const void *content, size_t n,
 }
 #endif
 
-/* In the order they are checked: the well-tried one first */
+/* In the order they are checked: the quick one first */
 static const struct qu_kind KINDS[] = {
-#if KNOWN & QU_BIT_P384
-    {QU_KIND_P384, QU_BIT_P384, "p-384", QU_P384_PUB, 8, QU_P384_SIG_MAX, check_p384},
+#if KNOWN & QU_BIT_MLDSA87
+    {QU_KIND_MLDSA87, QU_BIT_MLDSA87, "ml-dsa-87", QU_MLDSA87_PUB, QU_MLDSA87_SIG, QU_MLDSA87_SIG,
+     check_mldsa87},
 #endif
-#if KNOWN & QU_BIT_MLDSA65
-    {QU_KIND_MLDSA65, QU_BIT_MLDSA65, "ml-dsa-65", QU_MLDSA65_PUB, QU_MLDSA65_SIG, QU_MLDSA65_SIG,
-     check_mldsa65},
+#if KNOWN & QU_BIT_SLHDSA
+    {QU_KIND_SLHDSA, QU_BIT_SLHDSA, "slh-dsa-sha2-128s", QU_SLHDSA_PUB, QU_SLHDSA_SIG,
+     QU_SLHDSA_SIG, check_slhdsa},
 #endif
 #ifdef QU_TEST_KIND
     {QU_KIND_TEST, QU_BIT_TEST, "test", 32, 32, 32, check_test},
@@ -120,7 +122,7 @@ const char *qu_required(void)
 
 int qu_i_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES])
 {
-    unsigned char text[2 + QU_MLDSA65_PUB], h[32];
+    unsigned char text[2 + QU_MLDSA87_PUB], h[32];
     if (pub.n > sizeof text - 2)
         return -1;
     qu_i_put(text, kind, 2);

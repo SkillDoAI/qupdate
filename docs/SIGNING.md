@@ -133,12 +133,17 @@ This is an example to start from. It has not been run.
 
 ## With a key service
 
-The secret parts are made in the service and stay there. Take each public key out once and put them together:
+The secret parts are made in the service and stay there. This is Google Cloud KMS, with a key of the algorithm
+`pq-sign-ml-dsa-87` and one of `pq-sign-slh-dsa-sha2-128s`. Take each public key out once. `makepub` wants them as PEM or
+DER (SubjectPublicKeyInfo); the service gives the bare key, and the lines with `printf` put the fixed start before it:
 
 ```sh
-aws kms get-public-key --key-id alias/teapot-p384  --query PublicKey --output text | base64 -d > p384.der
-aws kms get-public-key --key-id alias/teapot-mldsa --query PublicKey --output text | base64 -d > mldsa.der
-qupdate makepub teapot-1.pub p-384=p384.der ml-dsa-65=mldsa.der
+G="--location global --keyring teapot"
+gcloud kms keys versions get-public-key 1 $G --key mldsa  --public-key-format nist-pqc --output-file mldsa.raw
+gcloud kms keys versions get-public-key 1 $G --key slhdsa --public-key-format nist-pqc --output-file slhdsa.raw
+{ printf '\060\202\012\062\060\013\006\011\140\206\110\001\145\003\004\003\023\003\202\012\041\000'; cat mldsa.raw; } > mldsa.der
+{ printf '\060\060\060\013\006\011\140\206\110\001\145\003\004\003\024\003\041\000'; cat slhdsa.raw; } > slhdsa.der
+qupdate makepub teapot-1.pub ml-dsa-87=mldsa.der slh-dsa-sha2-128s=slhdsa.der
 ```
 
 `teapot-1.pub` is then a public key file like any other. For each release, write out what has to be signed,
@@ -147,13 +152,9 @@ let the service sign it, and put the signatures into the `.sig`:
 ```sh
 f=teapot-1.4-linux-x64.tar.gz
 qupdate tosign --pub teapot-1.pub --release teapot 1.4 linux-x64 $f
-aws kms sign --key-id alias/teapot-p384 --signing-algorithm ECDSA_SHA_384 \
-    --message-type DIGEST --message fileb://$f.p-384.digest \
-    --query Signature --output text | base64 -d > p384.sig
-aws kms sign --key-id alias/teapot-mldsa --signing-algorithm ML_DSA_SHAKE_256 \
-    --message-type EXTERNAL_MU --message fileb://$f.ml-dsa-65.digest \
-    --query Signature --output text | base64 -d > mldsa.sig
-qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f p-384=p384.sig ml-dsa-65=mldsa.sig
+gcloud kms asymmetric-sign $G --key mldsa  --version 1 --input-file $f.ml-dsa-87.message         --signature-file mldsa.sig
+gcloud kms asymmetric-sign $G --key slhdsa --version 1 --input-file $f.slh-dsa-sha2-128s.message --signature-file slhdsa.sig
+qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f ml-dsa-87=mldsa.sig slh-dsa-sha2-128s=slhdsa.sig
 ```
 
 `attach` checks each signature first and writes nothing if one doesn't fit.
@@ -162,18 +163,17 @@ qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f p-384=p384.s
 disks). If it fails or is stopped, some of its files may be missing, but those of this key's kinds that are there are of one
 run. Go on only if its exit code is 0.
 
-`tosign` writes two files for each kind; sign one or the other:
+`tosign` writes the content as `.message` for each kind, and for ML-DSA a `.digest` too; sign one or the other:
 
 | | `.digest` | `.message` |
 |---|---|---|
-| `p-384` | SHA-384, 48 bytes | the content |
-| `ml-dsa-65` | the "external mu" of FIPS 204, 64 bytes | the content |
+| `ml-dsa-87` | the "external mu" of FIPS 204, 64 bytes | the content |
+| `slh-dsa-sha2-128s` | none: the standard has no such form | the content |
 
-Both give a signature that is checked the same way. AWS takes a content of up to 4096 bytes (`RAW`), which
-the lines of `--release` always are, and `EXTERNAL_MU` for more. Google Cloud KMS has a key algorithm for
-each: `pq-sign-ml-dsa-65` for the message, `pq-sign-ml-dsa-65-external-mu` for the digest. The example is
-written from their documentation and has not been run against either service; the same steps are tested
-with OpenSSL in the service's place.
+Both give a signature that is checked the same way. AWS KMS has `ML_DSA_87` keys (signing algorithm `ML_DSA_SHAKE_256`,
+with the digest as `EXTERNAL_MU`) but no SLH-DSA: there the other part has to come from somewhere else, or your
+programs require `ml-dsa-87` alone. The example is written from Google's documentation and has not been run against
+the service; the same steps are tested with OpenSSL in its place.
 
 ## Replacing a key
 
@@ -227,7 +227,7 @@ today's library must still be able to take the release that brings it:
 Say programs trust A and B, both of the old kinds.
 
 1. Make C with the new version of `qupdate`, with parts of the old and the new kinds
-   (`newkey C --only p-384+ml-dsa-65+...`).
+   (`newkey C --only ml-dsa-87+slh-dsa-sha2-128s+...`).
 2. The release that brings the new library trusts B and C, and is signed with B: the old programs take it.
 3. **Sign every release after it with both B and C**, not with B alone as in "Replacing a key": the new library wants
    the new kind, which only C has, and answers *cannot check* to B alone. The old one takes B and passes over the rest.
@@ -235,7 +235,7 @@ Say programs trust A and B, both of the old kinds.
 
 The new library never takes the old kind alone, so an attacker who can break the old kind gains nothing there.
 
-**From 0.1 or 0.2 to 0.3**, where P-384 took the place of P-256, no key can have both. Make new keys with 0.3,
+**From 0.1 or 0.2 to 0.3**, where ML-DSA-87 and SLH-DSA took the place of P-256 and ML-DSA-65, no key can have both. Make new keys with 0.3,
 and let the first release with the new library trust only those. Sign it, and every one after it, twice: with the
 old key and the old `qupdate`, then with the new ones and `sign --add`.
 A program that reads its trusted keys from a signed file can't take the new list that way: no list is good for both

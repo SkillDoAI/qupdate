@@ -60,12 +60,13 @@ static const char USAGE[] =
     "with a key in a key service:\n"
     "  qupdate makepub OUT.pub KIND=PUBLICKEY...\n"
     "  qupdate tosign --pub NAME.pub [--release ...] FILE\n"
-    "      writes FILE.KIND.digest and FILE.KIND.message: sign one or the other\n"
+    "      writes FILE.KIND.message, and for ml-dsa-87 a .digest: sign one or the other\n"
     "  qupdate attach --pub NAME.pub [--add [--pub FIRST.pub]] [--release ...] FILE "
     "KIND=SIGNATURE...\n"
     "\n"
     "PASS: --pass-file FILE or --pass-env VARIABLE, for the key before it. Otherwise the variable\n"
-    "QU_PASSPHRASE is used if it is set, or the terminal asks. KIND: p-384 or ml-dsa-65.\n"
+    "QU_PASSPHRASE is used if it is set, or the terminal asks. KIND: ml-dsa-87 or "
+    "slh-dsa-sha2-128s.\n"
     "--release: signs a few lines that name FILE's product, version, platform, size and SHA-256.\n"
     "Without it FILE itself is what is signed, up to 64 KB.\n";
 
@@ -1014,7 +1015,7 @@ static char *kind_and_file(const char *arg, const char **file)
             *file = eq + 1;
             return kind;
         }
-    die("no kind %s; there are p-384 and ml-dsa-65", kind);
+    die("no kind %s; there are ml-dsa-87 and slh-dsa-sha2-128s", kind);
 }
 
 static void makepub(void)

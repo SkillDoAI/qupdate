@@ -5,17 +5,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI
 log=$1/Testing/Temporary/LastTest.log
-want="check-small check-small_p384 check-small_mldsa65 check-small_later check-small_later_p384 vectors-small threads-small fuzz-small
-    hash old-0_3 embed-OFF embed-flags embed-settings embed-config embed-QU_REQUIRE_P384_ONLY embed-MBEDTLS_USER_CONFIG_FILE tool must-check terminal faults
+want="check-small check-small_slhdsa check-small_mldsa87 check-small_later check-small_later_slhdsa vectors-small threads-small fuzz-small
+    hash old-0_3 embed-OFF embed-flags embed-settings embed-config embed-QU_REQUIRE_SLHDSA_ONLY embed-MBEDTLS_USER_CONFIG_FILE tool must-check terminal faults
     fetch-fuzz fetch-unit sign-unit fetch-local readme example-fetch example-message example-release large
-    verify-small-p-384+ml-dsa-65 verify-small-p-384 verify-small-ml-dsa-65"
-[ "$2" != windows ] || want="check-small check-small_p384 check-small_mldsa65 check-small_later check-small_later_p384 vectors-small
-    threads-small fuzz-small hash old-0_3 embed-OFF embed-flags embed-settings embed-QU_REQUIRE_P384_ONLY
+    verify-small-ml-dsa-87+slh-dsa-sha2-128s verify-small-slh-dsa-sha2-128s verify-small-ml-dsa-87"
+[ "$2" != windows ] || want="check-small check-small_slhdsa check-small_mldsa87 check-small_later check-small_later_slhdsa vectors-small
+    threads-small fuzz-small hash old-0_3 embed-OFF embed-flags embed-settings embed-QU_REQUIRE_SLHDSA_ONLY
     embed-MBEDTLS_USER_CONFIG_FILE example-message
-    verify-small-p-384+ml-dsa-65 verify-small-p-384 verify-small-ml-dsa-65"
-[ "$2" ] || want="$want check-openssl check-openssl_p384 check-openssl_mldsa65 check-openssl_later check-openssl_later_p384
+    verify-small-ml-dsa-87+slh-dsa-sha2-128s verify-small-slh-dsa-sha2-128s verify-small-ml-dsa-87"
+[ "$2" ] || want="$want check-openssl check-openssl_slhdsa check-openssl_mldsa87 check-openssl_later check-openssl_later_slhdsa
     vectors-openssl threads-openssl fuzz-openssl
-    verify-openssl-p-384+ml-dsa-65 verify-openssl-p-384 verify-openssl-ml-dsa-65"
+    verify-openssl-ml-dsa-87+slh-dsa-sha2-128s verify-openssl-slh-dsa-sha2-128s verify-openssl-ml-dsa-87"
 missing=0
 for t in $want; do
     tr -d '\r' <"$log" | awk -v t="$t" '/ Testing: / {on = $NF == t} on && /^Test (Passed|Pass Reason)/ {ok = 1} END {exit !ok}' || {

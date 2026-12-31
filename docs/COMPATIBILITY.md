@@ -32,7 +32,7 @@ its release notes say what; a new PATCH doesn't. **From 1.0.0 on** only a new MA
   releases carry the old and the new kind, and programs with the old library pass over the one they don't
   know: "Moving to a new kind of signature" in [SIGNING.md](SIGNING.md).
 - A kind that is given up is no longer required or made. Keys and signatures that have it can still be read.
-  (P-256 went this way in 0.3.0, at once instead of in two steps: nobody depended on it yet. A
+  (P-256 and ML-DSA-65 went this way in 0.3.0, at once instead of in two steps: nobody depended on them yet. A
   secret key with it opens only with the `qupdate` that made it.)
 - `newkey` and `qu_key_new` without a name make the same kinds of parts within a MAJOR version.
 

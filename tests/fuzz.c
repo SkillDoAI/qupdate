@@ -131,7 +131,7 @@ int main(int argc, char **argv)
             CHECK(qu_keys_make((char *)e, n, pub[1], strlen(pub[1]), made, &out) ||
                   out <= sizeof made);
             out = sizeof made;
-            CHECK(qu_to_sign((char *)e, n, "ml-dsa-65", 1, text, (size_t)text_n, made, &out) ||
+            CHECK(qu_to_sign((char *)e, n, "ml-dsa-87", 1, text, (size_t)text_n, made, &out) ||
                   out == 64);
         }
         free(e);

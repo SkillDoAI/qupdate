@@ -1,4 +1,4 @@
-/* crypto_small.h - between crypto_small.c, sign.c and mldsa.c
+/* crypto_small.h - between crypto_small.c, sign.c, mldsa.c and slhdsa.c
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -15,9 +15,9 @@
 #define QU_THREAD_LOCAL _Thread_local
 #endif
 
-#define QU_MLDSA65_SECRET 4032
+#define QU_MLDSA87_SECRET 4896
 
-/* memory.c. qu_i_nomem is set when there was none (in sign.c also: no random numbers). */
+/* memory.c. qu_i_nomem is set when there was none. */
 extern QU_THREAD_LOCAL int qu_i_nomem;
 void *qu_i_calloc(size_t n, size_t size);
 void qu_i_free(void *p);
@@ -33,6 +33,14 @@ int qu_mldsa_signature(uint8_t *sig, const uint8_t *m, size_t n, const uint8_t *
 
 /* mldsa.c: the "external mu" of a content, FIPS 204 algorithms 2 and 7; 0, or -1 */
 int qu_mldsa_mu(uint8_t mu[64], const uint8_t *pub, const uint8_t *content, size_t n);
+
+/* slhdsa.c: slhdsa-c with SLH-DSA-SHA2-128s, "pure". 0 is success. The secret is SK.seed, SK.prf
+ * and PK.seed, 16 bytes each. Signing: no context */
+int qu_slhdsa_verify(const uint8_t *sig, size_t sig_n, const uint8_t *m, size_t n,
+                     const uint8_t *ctx, size_t ctx_n, const uint8_t *pub);
+void qu_slhdsa_public(uint8_t pub[32], const uint8_t secret[48]);
+int qu_slhdsa_sign(uint8_t *sig, const uint8_t *m, size_t n, const uint8_t secret[48],
+                   const uint8_t pub[32], const uint8_t random[16]);
 
 /* sign.c: random numbers from the operating system; 0, or -1 */
 int qu_i_random(uint8_t *out, size_t n);

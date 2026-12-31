@@ -27,7 +27,7 @@ What else is different:
 - **New keys.** In TUF the old and the new keys both sign the change (5.3.4). Here the new list of trusted keys comes
   with a release that a trusted key signed; [SIGNING.md](SIGNING.md) has the order of the steps.
 - **Post-quantum signatures.** TUF allows other schemes than its own three but defines none for this; here
-  ML-DSA-65 is required next to ECDSA.
+  SLH-DSA is required next to ML-DSA.
 
 ## What your program should do
 

@@ -31,7 +31,7 @@ but not make a program take one that isn't signed with a key it trusts.
 `make test` has:
 
 - every policy with both crypto libraries, also in a library built only to check; and NIST's test vectors
-- failures: each allocation while checking (with both libraries), signing and reading keys (mbedTLS and mldsa-native)
+- failures: each allocation while checking (with both libraries), signing and reading keys (mbedTLS and mldsa-native; slhdsa-c makes none)
   fails once, except that only the first few are tried for making a key. In `qupdate` each call
   listed in `tests/fault.h` fails once during its usual work. In `qupdate-fetch` at least 80 % of them do, most often 95 %,
   and each kind of call: their number differs from run to run. Other calls, and those inside mbedTLS, OpenSSL

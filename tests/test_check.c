@@ -24,12 +24,12 @@
 #endif
 #endif
 
-#if defined QU_REQUIRE_P384_ONLY
-enum { P384 = 1, MLDSA = 0 };
-#elif defined QU_REQUIRE_MLDSA65_ONLY
-enum { P384 = 0, MLDSA = 1 };
+#if defined QU_REQUIRE_SLHDSA_ONLY
+enum { SLHDSA = 1, MLDSA = 0 };
+#elif defined QU_REQUIRE_MLDSA87_ONLY
+enum { SLHDSA = 0, MLDSA = 1 };
 #else
-enum { P384 = 1, MLDSA = 1 };
+enum { SLHDSA = 1, MLDSA = 1 };
 #endif
 #ifdef QU_TEST_KIND
 enum { LATER = 1 };
@@ -44,7 +44,7 @@ enum { LATER = 0 };
 struct key { /* made by the tool's own library */
     char secret[QU_KEY_FILE_MAX], pub[QU_KEY_FILE_MAX];
     struct qu_key *open;
-    struct qu_span p384, mldsa;
+    struct qu_span slhdsa, mldsa;
     unsigned char blob[QU_KEYS_MAX];
     size_t blob_n;
     unsigned char test[32]; /* the part of the made-up kind */
@@ -65,7 +65,7 @@ static void make(struct key *k, int seed)
     EQ(qu_i_read_keys(k->blob, k->blob_n, &p), 0);
     EQ(p.key[0].n, 2);
     k->mldsa = p.key[0].r[0].data;
-    k->p384 = p.key[0].r[1].data;
+    k->slhdsa = p.key[0].r[1].data;
     memset(k->test, seed, sizeof k->test);
 }
 
@@ -102,16 +102,16 @@ static struct qu_span test_pub(const struct key *k)
     return s;
 }
 
-enum { PART_P384 = 1, PART_MLDSA = 2, PART_TEST = 4, ALL = 7 };
+enum { PART_SLHDSA = 1, PART_MLDSA = 2, PART_TEST = 4, ALL = 7 };
 
 static void key_add(struct bytes *k, const struct key *from, int parts)
 {
     const size_t at = k->n;
     k->n += 4;
     if (parts & PART_MLDSA)
-        key_part(k, QU_KIND_MLDSA65, from->mldsa);
-    if (parts & PART_P384)
-        key_part(k, QU_KIND_P384, from->p384);
+        key_part(k, QU_KIND_MLDSA87, from->mldsa);
+    if (parts & PART_SLHDSA)
+        key_part(k, QU_KIND_SLHDSA, from->slhdsa);
     if (parts & PART_TEST)
         key_part(k, QU_KIND_TEST, test_pub(from));
     qu_i_put(k->b + at, (uint32_t)(k->n - at - 4), 4);
@@ -141,14 +141,25 @@ static void sign_parts(struct bytes *s, const struct key *k, const void *text, s
 {
     static unsigned char sig[QU_SIGNATURE_MAX];
     unsigned char raw[32];
+    static struct { /* one signature takes half a second, and most are over the same text */
+        unsigned char sig[QU_SIGNATURE_MAX];
+        size_t n;
+    } made[3];
     struct qu_records r;
     size_t sig_n = 0;
-    EQ(qu_key_sign(k->open, text, n, sig, &sig_n), 0);
+    const int slot = k == &A ? 0 : k == &B ? 1 : 2;
+    if (n != TEXT_N || memcmp(text, TEXT, n)) {
+        EQ(qu_key_sign(k->open, text, n, sig, &sig_n), 0);
+    } else {
+        if (!made[slot].n)
+            EQ(qu_key_sign(k->open, text, n, made[slot].sig, &made[slot].n), 0);
+        memcpy(sig, made[slot].sig, sig_n = made[slot].n);
+    }
     EQ(qu_i_read_signature(sig, sig_n, &r), 0);
     if (parts & PART_MLDSA)
-        sig_part(s, QU_KIND_MLDSA65, k->mldsa, r.r[0].data.p, r.r[0].data.n);
-    if (parts & PART_P384)
-        sig_part(s, QU_KIND_P384, k->p384, r.r[1].data.p, r.r[1].data.n);
+        sig_part(s, QU_KIND_MLDSA87, k->mldsa, r.r[0].data.p, r.r[0].data.n);
+    if (parts & PART_SLHDSA)
+        sig_part(s, QU_KIND_SLHDSA, k->slhdsa, r.r[1].data.p, r.r[1].data.n);
     raw_test(k, text, n, raw);
     if (parts & PART_TEST)
         sig_part(s, QU_KIND_TEST, test_pub(k), raw, 32);
@@ -224,30 +235,34 @@ static void test_required(void)
     int parts;
     /* every choice of parts: good exactly when nothing that is required is missing */
     for (parts = 1; parts <= ALL; parts++) {
-        const int need = (P384 ? PART_P384 : 0) | (MLDSA ? PART_MLDSA : 0) |
+        const int need = (SLHDSA ? PART_SLHDSA : 0) | (MLDSA ? PART_MLDSA : 0) |
                          (LATER ? PART_TEST : 0);
         s = signature(&A, parts);
         EQ(check(&s, &k), (parts & need) == need ? QU_GOOD : QU_CANNOT_CHECK);
     }
     /* a part of each key, both ways round: no key has signed all of it */
     start(&s, "QUS1");
-    sign_parts(&s, &A, TEXT, TEXT_N, PART_P384);
+    sign_parts(&s, &A, TEXT, TEXT_N, PART_SLHDSA);
     sign_parts(&s, &B, TEXT, TEXT_N, PART_MLDSA | PART_TEST);
-    EQ(check(&s, &k), P384 && MLDSA ? QU_CANNOT_CHECK : LATER && P384 ? QU_CANNOT_CHECK : QU_GOOD);
+    EQ(check(&s, &k), SLHDSA && MLDSA   ? QU_CANNOT_CHECK
+                      : LATER && SLHDSA ? QU_CANNOT_CHECK
+                                        : QU_GOOD);
     start(&s, "QUS1");
-    sign_parts(&s, &B, TEXT, TEXT_N, PART_P384);
+    sign_parts(&s, &B, TEXT, TEXT_N, PART_SLHDSA);
     sign_parts(&s, &A, TEXT, TEXT_N, PART_MLDSA | PART_TEST);
-    EQ(check(&s, &k), P384 && MLDSA ? QU_CANNOT_CHECK : LATER && P384 ? QU_CANNOT_CHECK : QU_GOOD);
+    EQ(check(&s, &k), SLHDSA && MLDSA   ? QU_CANNOT_CHECK
+                      : LATER && SLHDSA ? QU_CANNOT_CHECK
+                                        : QU_GOOD);
     /* the same with the other key's signature under this key's name */
-    if (P384 && MLDSA) {
+    if (SLHDSA && MLDSA) {
         struct bytes b = signature(&B, ALL);
         struct qu_records r;
-        s = signature(&A, PART_P384 | PART_TEST);
+        s = signature(&A, PART_SLHDSA | PART_TEST);
         EQ(qu_i_read_signature(b.b, b.n, &r), 0);
-        sig_part(&s, QU_KIND_MLDSA65, A.mldsa, r.r[0].data.p, r.r[0].data.n);
+        sig_part(&s, QU_KIND_MLDSA87, A.mldsa, r.r[0].data.p, r.r[0].data.n);
         EQ(check(&s, &k), QU_BAD);
         s = signature(&A, PART_MLDSA | PART_TEST);
-        sig_part(&s, QU_KIND_P384, A.p384, r.r[1].data.p, r.r[1].data.n);
+        sig_part(&s, QU_KIND_SLHDSA, A.slhdsa, r.r[1].data.p, r.r[1].data.n);
         EQ(check(&s, &k), QU_BAD);
     }
 }
@@ -264,11 +279,11 @@ static void test_bad_part(void)
     EQ(qu_i_read_signature(good.b, good.n, &r), 0);
     EQ(qu_i_read_signature(other.b, other.n, &o), 0);
     for (i = 0; i < 3; i++) {
-        const int counts = i == 0 ? MLDSA : i == 1 ? P384 : LATER;
-        const struct qu_span pub = i == 0 ? A.mldsa : i == 1 ? A.p384 : test_pub(&A);
+        const int counts = i == 0 ? MLDSA : i == 1 ? SLHDSA : LATER;
+        const struct qu_span pub = i == 0 ? A.mldsa : i == 1 ? A.slhdsa : test_pub(&A);
         for (how = 0; how < 6; how++) {
             struct bytes s;
-            unsigned char raw[4000] = {0};
+            unsigned char raw[QU_SLHDSA_SIG + 1] = {0};
             size_t n = r.r[i].data.n;
             int j;
             memcpy(raw, r.r[i].data.p, n);
@@ -294,7 +309,7 @@ static void test_bad_part(void)
             }
             start(&s, "QUS1");
             for (j = 0; j < 3; j++) {
-                const struct qu_span p = j == 0 ? A.mldsa : j == 1 ? A.p384 : test_pub(&A);
+                const struct qu_span p = j == 0 ? A.mldsa : j == 1 ? A.slhdsa : test_pub(&A);
                 if (j != i)
                     sig_part(&s, r.r[j].kind, p, r.r[j].data.p, r.r[j].data.n);
             }
@@ -312,12 +327,12 @@ static void test_change_over(void)
     struct bytes s, k;
     /* the old library's trusted keys know nothing of the new kind; a release carries both */
     start(&k, "QUK1");
-    key_add(&k, &A, PART_P384 | PART_MLDSA);
+    key_add(&k, &A, PART_SLHDSA | PART_MLDSA);
     s = signature(&A, ALL);
     EQ(check(&s, &k), LATER ? QU_CANNOT_CHECK : QU_GOOD);
     /* the new one never takes the old kind alone, though the key is trusted and has the new part */
     k = trust(&A, NULL);
-    s = signature(&A, PART_P384 | PART_MLDSA);
+    s = signature(&A, PART_SLHDSA | PART_MLDSA);
     EQ(check(&s, &k), LATER ? QU_CANNOT_CHECK : QU_GOOD);
     /* only the new kind: the old library can't tell, and says so */
     s = signature(&A, PART_TEST);
@@ -332,8 +347,8 @@ static void test_change_over(void)
     sig_part(&s, 900, junk_pub, junk, sizeof junk);
     EQ(check(&s, &k), QU_CANNOT_CHECK);
     k.n = QU_HEAD + 4;
-    key_part(&k, QU_KIND_MLDSA65, A.mldsa);
-    key_part(&k, QU_KIND_P384, A.p384);
+    key_part(&k, QU_KIND_MLDSA87, A.mldsa);
+    key_part(&k, QU_KIND_SLHDSA, A.slhdsa);
     key_part(&k, 900, junk_pub);
     key_part(&k, QU_KIND_TEST, test_pub(&A));
     qu_i_put(k.b + QU_HEAD, (uint32_t)(k.n - QU_HEAD - 4), 4);
@@ -342,9 +357,9 @@ static void test_change_over(void)
     EQ(check(&s, &k), QU_GOOD);
     /* signed by the old key and by one with the new kind: each library finds its own */
     start(&k, "QUK1");
-    key_add(&k, &A, PART_P384 | PART_MLDSA);
+    key_add(&k, &A, PART_SLHDSA | PART_MLDSA);
     start(&s, "QUS1");
-    sign_parts(&s, &A, TEXT, TEXT_N, PART_P384 | PART_MLDSA);
+    sign_parts(&s, &A, TEXT, TEXT_N, PART_SLHDSA | PART_MLDSA);
     sign_parts(&s, &B, TEXT, TEXT_N, ALL);
     EQ(check(&s, &k), LATER ? QU_CANNOT_CHECK : QU_GOOD);
     k = trust(&B, NULL);
@@ -352,15 +367,15 @@ static void test_change_over(void)
     /* docs/SIGNING.md, "Moving to a new kind": trusts B with the old kinds and C with all. After
      * that, both sign: B for the old library, C for the new one, which doesn't take B alone */
     start(&k, "QUK1");
-    key_add(&k, &B, PART_P384 | PART_MLDSA);
+    key_add(&k, &B, PART_SLHDSA | PART_MLDSA);
     key_add(&k, &C, ALL);
-    s = signature(&B, PART_P384 | PART_MLDSA);
+    s = signature(&B, PART_SLHDSA | PART_MLDSA);
     EQ(check(&s, &k), LATER ? QU_CANNOT_CHECK : QU_GOOD);
     sign_parts(&s, &C, TEXT, TEXT_N, ALL);
     EQ(check(&s, &k), QU_GOOD);
     start(&k, "QUK1");
-    key_add(&k, &A, PART_P384 | PART_MLDSA);
-    key_add(&k, &B, PART_P384 | PART_MLDSA);
+    key_add(&k, &A, PART_SLHDSA | PART_MLDSA);
+    key_add(&k, &B, PART_SLHDSA | PART_MLDSA);
     EQ(check(&s, &k), LATER ? QU_CANNOT_CHECK : QU_GOOD);
 }
 
@@ -401,7 +416,7 @@ static void test_keys(void)
     EQ(check(&s, &k), QU_CANNOT_CHECK);
     /* a key without a required part is of no use, alone or beside another one */
     for (parts = 1; parts < ALL; parts++) {
-        const int need = (P384 ? PART_P384 : 0) | (MLDSA ? PART_MLDSA : 0) |
+        const int need = (SLHDSA ? PART_SLHDSA : 0) | (MLDSA ? PART_MLDSA : 0) |
                          (LATER ? PART_TEST : 0);
         const int whole = (parts & need) == need;
         start(&k, "QUK1");
@@ -413,7 +428,7 @@ static void test_keys(void)
     }
     /* the last key has to be whole, or nothing could ever replace the list */
     for (parts = 1; parts < ALL; parts++) {
-        const int need = (P384 ? PART_P384 : 0) | (MLDSA ? PART_MLDSA : 0) |
+        const int need = (SLHDSA ? PART_SLHDSA : 0) | (MLDSA ? PART_MLDSA : 0) |
                          (LATER ? PART_TEST : 0);
         start(&k, "QUK1");
         key_add(&k, &A, parts);
@@ -424,29 +439,34 @@ static void test_keys(void)
         key_add(&k, &B, parts);
         EQ(qu_keys_ids(k.b, k.n, again), (parts & need) == need ? 2 : -1);
     }
-    EQ(strcmp(qu_required(), !P384 ? "ml-dsa-65" : !MLDSA ? "p-384" : "p-384+ml-dsa-65"), 0);
-    /* a P-384 key that is no point on the curve, and one in the short form */
-    if (P384) {
-        const size_t at = QU_HEAD + 4 + 6 + QU_MLDSA65_PUB + 6;
+    EQ(strcmp(qu_required(), !SLHDSA  ? "ml-dsa-87"
+                             : !MLDSA ? "slh-dsa-sha2-128s"
+                                      : "ml-dsa-87+slh-dsa-sha2-128s"),
+       0);
+    /* another key under its own right id: that signature isn't its */
+    for (parts = 0; parts < 2; parts++) {
+        const size_t first = QU_HEAD + 4 + 6, second = first + QU_MLDSA87_PUB + 6;
+        const size_t at = parts ? second : first;
         k = trust(&A, NULL);
-        k.b[at + 40] ^= 1;
+        k.b[at + 20] ^= 1;
         s = signature(&A, ALL);
-        CHECK(!qu_i_part_id(QU_KIND_P384, (struct qu_span){k.b + at, QU_P384_PUB},
-                            s.b + QU_HEAD + QU_SIG_RECORD + QU_MLDSA65_SIG + 2));
-        EQ(check(&s, &k), QU_CANNOT_CHECK);
+        CHECK(!qu_i_part_id(parts ? QU_KIND_SLHDSA : QU_KIND_MLDSA87,
+                            (struct qu_span){k.b + at, parts ? QU_SLHDSA_PUB : QU_MLDSA87_PUB},
+                            s.b + QU_HEAD + (parts ? QU_SIG_RECORD + QU_MLDSA87_SIG : 0) + 2));
+        EQ(check(&s, &k), (parts ? SLHDSA : MLDSA) ? QU_BAD : QU_GOOD);
     }
     /* a part of a key that is too short, under its own right id */
     for (parts = 0; parts < 2; parts++) {
-        struct qu_span p384 = A.p384, mldsa = A.mldsa;
+        struct qu_span slhdsa = A.slhdsa, mldsa = A.mldsa;
         struct bytes z;
         if (parts)
             mldsa.n--;
         else
-            p384.n = 49;
+            slhdsa.n--;
         start(&k, "QUK1");
         k.n += 4;
-        key_part(&k, QU_KIND_MLDSA65, mldsa);
-        key_part(&k, QU_KIND_P384, p384);
+        key_part(&k, QU_KIND_MLDSA87, mldsa);
+        key_part(&k, QU_KIND_SLHDSA, slhdsa);
         key_part(&k, QU_KIND_TEST, test_pub(&A));
         qu_i_put(k.b + QU_HEAD, (uint32_t)(k.n - QU_HEAD - 4), 4);
         qu_i_put(k.b + 4, (uint32_t)k.n, 4);
@@ -456,18 +476,18 @@ static void test_keys(void)
             struct qu_records r;
             unsigned char raw[32];
             EQ(qu_i_read_signature(s.b, s.n, &r), 0);
-            sig_part(&z, QU_KIND_P384, p384, r.r[1].data.p, r.r[1].data.n);
-            sig_part(&z, QU_KIND_MLDSA65, mldsa, r.r[0].data.p, r.r[0].data.n);
+            sig_part(&z, QU_KIND_SLHDSA, slhdsa, r.r[1].data.p, r.r[1].data.n);
+            sig_part(&z, QU_KIND_MLDSA87, mldsa, r.r[0].data.p, r.r[0].data.n);
             raw_test(&A, TEXT, TEXT_N, raw);
             sig_part(&z, QU_KIND_TEST, test_pub(&A), raw, 32);
         }
-        EQ(check(&z, &k), (parts ? MLDSA : P384) ? QU_CANNOT_CHECK : QU_GOOD);
+        EQ(check(&z, &k), (parts ? MLDSA : SLHDSA) ? QU_CANNOT_CHECK : QU_GOOD);
     }
     /* parts out of order, or twice */
     start(&k, "QUK1");
     k.n += 4;
-    key_part(&k, QU_KIND_P384, A.p384);
-    key_part(&k, QU_KIND_MLDSA65, A.mldsa);
+    key_part(&k, QU_KIND_SLHDSA, A.slhdsa);
+    key_part(&k, QU_KIND_MLDSA87, A.mldsa);
     qu_i_put(k.b + QU_HEAD, (uint32_t)(k.n - QU_HEAD - 4), 4);
     qu_i_put(k.b + 4, (uint32_t)k.n, 4);
     s = signature(&A, ALL);
@@ -495,13 +515,13 @@ static void test_limits(void)
     EQ(check_n("", 0, &s, &k, &w), QU_GOOD);
     /* the same part twice; 16 records and one more */
     s = signature(&A, ALL);
-    sign_parts(&s, &A, TEXT, TEXT_N, P384 ? PART_P384 : PART_MLDSA);
+    sign_parts(&s, &A, TEXT, TEXT_N, SLHDSA ? PART_SLHDSA : PART_MLDSA);
     EQ(check(&s, &k), QU_BAD);
     s = signature(&A, ALL);
     for (i = 3; i < QU_RECORDS_MAX; i++)
-        sig_part(&s, 1000 + (unsigned)i, A.p384, "x", 1);
+        sig_part(&s, 1000 + (unsigned)i, A.slhdsa, "x", 1);
     EQ(check(&s, &k), QU_GOOD);
-    sig_part(&s, 2000, A.p384, "x", 1);
+    sig_part(&s, 2000, A.slhdsa, "x", 1);
     EQ(check(&s, &k), QU_BAD);
     /* the longest signature, and one byte more */
     s = signature(&A, ALL);
@@ -509,11 +529,11 @@ static void test_limits(void)
         static unsigned char fill[QU_SIGNATURE_MAX];
         const size_t room = QU_SIGNATURE_MAX - s.n - 14;
         struct bytes t = s;
-        sig_part(&t, 3000, A.p384, fill, room);
+        sig_part(&t, 3000, A.slhdsa, fill, room);
         EQ(t.n, QU_SIGNATURE_MAX);
         EQ(check(&t, &k), QU_GOOD);
         t = s;
-        sig_part(&t, 3000, A.p384, fill, room + 1);
+        sig_part(&t, 3000, A.slhdsa, fill, room + 1);
         EQ(check(&t, &k), QU_BAD);
     }
     { /* zero bytes behind it, as many as the caller likes; the length that is stated has its limit
@@ -550,7 +570,7 @@ static void test_limits(void)
 
 static void test_cut_and_flipped(void)
 {
-    const struct bytes k = trust(&A, &B), s = signature(&A, PART_P384 | PART_MLDSA);
+    const struct bytes k = trust(&A, &B), s = signature(&A, PART_SLHDSA | PART_MLDSA);
     const struct bytes full = signature(&A, ALL);
     size_t i;
     int good = 0;
@@ -568,7 +588,7 @@ static void test_cut_and_flipped(void)
         t.n = i;
         EQ(check(&full, &t), QU_CANNOT_CHECK);
     }
-    if (P384 && MLDSA && !LATER) /* no bit in it can change */
+    if (SLHDSA && MLDSA && !LATER) /* no bit in it can change */
         for (i = 0; i < s.n; i += i < 200 || i + 200 > s.n ? 1 : 13) {
             struct bytes t = s;
             t.b[i] ^= (unsigned char)(1 << i % 8);
@@ -787,12 +807,12 @@ static void test_nothing(void)
     n = sizeof big;
     CHECK(qu_to_sign(NULL, 0, NULL, 1, NULL, 0, big, &n));
     n = sizeof big;
-    EQ(qu_to_sign(A.pub, strlen(A.pub), "ml-dsa-65", 0, NULL, 0, big, &n), 0);
+    EQ(qu_to_sign(A.pub, strlen(A.pub), "ml-dsa-87", 0, NULL, 0, big, &n), 0);
     EQ(n, 0);
-    CHECK(qu_attach(A.pub, strlen(A.pub), "ml-dsa-65", NULL, 0, NULL, 0, sig, &n));
+    CHECK(qu_attach(A.pub, strlen(A.pub), "ml-dsa-87", NULL, 0, NULL, 0, sig, &n));
     pub[0] = 0;
     CHECK(qu_public_add(pub, NULL, NULL, 0));
-    CHECK(qu_public_add(pub, "p-384", NULL, 0));
+    CHECK(qu_public_add(pub, "slh-dsa-sha2-128s", NULL, 0));
 }
 
 static void test_signing(void)
@@ -856,12 +876,11 @@ static void test_signing(void)
     EQ(qu_keys_make(A.pub, strlen(A.pub), B.pub, strlen(B.pub), keys, &keys_n), 0);
     EQ(qu_verify_all(TEXT, TEXT_N, sig, m, keys, keys_n, &w), QU_GOOD);
     EQ(w, 1);
-    { /* zero bytes behind a public key; a P-384 key off the curve */
+    { /* zero bytes behind a public key; keys of a key service */
         static unsigned char long_key[QU_KEYS_MAX];
-        static const unsigned char head[] = {0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86,
-                                             0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x05, 0x2b,
-                                             0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00};
-        unsigned char spki[sizeof head + QU_P384_PUB];
+        static const unsigned char head[] = {0x30, 0x30, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
+                                             0x01, 0x65, 0x03, 0x04, 0x03, 0x14, 0x03, 0x21, 0x00};
+        unsigned char spki[sizeof head + QU_SLHDSA_PUB];
         for (i = 0; i < 2; i++) {
             size_t len = (size_t)snprintf(bad, sizeof bad, "-----BEGIN QUPDATE PUBLIC KEY-----\n"),
                    b64;
@@ -873,9 +892,9 @@ static void test_signing(void)
             EQ(qu_keys_make(bad, strlen(bad), NULL, 0, keys, &keys_n), i ? QU_SIGN_FORMAT : 0);
         }
         memcpy(spki, head, sizeof head);
-        memcpy(spki + sizeof head, A.p384.p, QU_P384_PUB);
+        memcpy(spki + sizeof head, A.slhdsa.p, QU_SLHDSA_PUB);
         *bad = 0;
-        EQ(qu_public_add(bad, "p-384", spki, sizeof spki), 0);
+        EQ(qu_public_add(bad, "slh-dsa-sha2-128s", spki, sizeof spki), 0);
         { /* a key with a part of a kind of later: nothing of it may get lost */
             static const unsigned char later[] = {0x7f, 0, 0, 0, 0, 4, 'n', 'e', 'w', '!'};
             size_t len = (size_t)snprintf(bad, sizeof bad, "-----BEGIN QUPDATE PUBLIC KEY-----\n"),
@@ -890,17 +909,19 @@ static void test_signing(void)
                0);
             strcpy(bad + len + b64, "\n-----END QUPDATE PUBLIC KEY-----\n");
             EQ(qu_keys_make(bad, strlen(bad), NULL, 0, keys, &keys_n), 0);
-            EQ(qu_public_add(bad, "p-384", spki, sizeof spki), QU_SIGN_KIND);
+            EQ(qu_public_add(bad, "slh-dsa-sha2-128s", spki, sizeof spki), QU_SIGN_KIND);
         }
-        EQ(qu_public_add(A.pub, "p-384", spki, sizeof spki), QU_SIGN_TWICE);
+        EQ(qu_public_add(A.pub, "slh-dsa-sha2-128s", spki, sizeof spki), QU_SIGN_TWICE);
         strcpy(bad, "none of ours");
-        EQ(qu_public_add(bad, "p-384", spki, sizeof spki), QU_SIGN_FORMAT);
-        spki[sizeof spki - 1] ^= 1;
+        EQ(qu_public_add(bad, "slh-dsa-sha2-128s", spki, sizeof spki), QU_SIGN_FORMAT);
         *bad = 0;
-        EQ(qu_public_add(bad, "p-384", spki, sizeof spki), QU_SIGN_FORMAT);
+        EQ(qu_public_add(bad, "slh-dsa-sha2-128s", spki, sizeof spki - 1), QU_SIGN_FORMAT);
+        EQ(qu_public_add(bad, "ml-dsa-87", spki, sizeof spki), QU_SIGN_FORMAT);
+        spki[14] = 0x15; /* SLH-DSA-SHA2-128f */
+        EQ(qu_public_add(bad, "slh-dsa-sha2-128s", spki, sizeof spki), QU_SIGN_FORMAT);
     }
     /* one kind only: verify wants all that the key has, and no more */
-    EQ(qu_key_new("ml-dsa-65", PASS, strlen(PASS), secret, pub), 0);
+    EQ(qu_key_new("ml-dsa-87", PASS, strlen(PASS), secret, pub), 0);
     EQ(qu_key_open(secret, strlen(secret), PASS, strlen(PASS), &k), 0);
     n = 0;
     EQ(qu_key_sign(k, TEXT, TEXT_N, sig, &n), 0);
@@ -908,7 +929,7 @@ static void test_signing(void)
     EQ(qu_keys_make(pub, strlen(pub), NULL, 0, keys, &keys_n), 0);
     EQ(qu_verify_all(TEXT, TEXT_N, sig, n, keys, keys_n, &w), QU_GOOD);
 #if !defined QU_TEST_KIND
-    EQ(qu_check(TEXT, TEXT_N, sig, n, keys, keys_n, &w), P384 ? QU_CANNOT_CHECK : QU_GOOD);
+    EQ(qu_check(TEXT, TEXT_N, sig, n, keys, keys_n, &w), SLHDSA ? QU_CANNOT_CHECK : QU_GOOD);
 #endif
     EQ(qu_verify_all(TEXT, TEXT_N, sig, n, A.blob, A.blob_n, &w), QU_CANNOT_CHECK);
     /* good by the first key, but the next one has a part of a kind of later */
@@ -936,30 +957,34 @@ static void test_signing(void)
     EQ(qu_key_sign(B.open, TEXT, TEXT_N, old, &n), 0);
     EQ(qu_i_read_signature(old, n, &r), 0);
     m = 0;
-    EQ(qu_attach(A.pub, strlen(A.pub), "p-384", r.r[1].data.p, r.r[1].data.n, TEXT, TEXT_N, sig,
-                 &m),
+    EQ(qu_attach(A.pub, strlen(A.pub), "slh-dsa-sha2-128s", r.r[1].data.p, r.r[1].data.n, TEXT,
+                 TEXT_N, sig, &m),
        QU_SIGN_UNFIT);
-    EQ(qu_attach(B.pub, strlen(B.pub), "p-384", r.r[1].data.p, r.r[1].data.n, "x", 1, sig, &m),
+    EQ(qu_attach(B.pub, strlen(B.pub), "slh-dsa-sha2-128s", r.r[1].data.p, r.r[1].data.n, "x", 1,
+                 sig, &m),
        QU_SIGN_UNFIT);
-    EQ(qu_attach(B.pub, strlen(B.pub), "ml-dsa-65", r.r[1].data.p, r.r[1].data.n, TEXT, TEXT_N, sig,
+    EQ(qu_attach(B.pub, strlen(B.pub), "ml-dsa-87", r.r[1].data.p, r.r[1].data.n, TEXT, TEXT_N, sig,
                  &m),
        QU_SIGN_UNFIT);
     EQ(qu_attach(B.pub, strlen(B.pub), "rot13", r.r[1].data.p, r.r[1].data.n, TEXT, TEXT_N, sig,
                  &m),
        QU_SIGN_KIND);
     EQ(m, 0);
-    EQ(qu_attach(B.pub, strlen(B.pub), "ml-dsa-65", r.r[0].data.p, r.r[0].data.n, TEXT, TEXT_N, sig,
+    EQ(qu_attach(B.pub, strlen(B.pub), "ml-dsa-87", r.r[0].data.p, r.r[0].data.n, TEXT, TEXT_N, sig,
                  &m),
        0);
-    EQ(qu_attach(B.pub, strlen(B.pub), "p-384", r.r[1].data.p, r.r[1].data.n, TEXT, TEXT_N, sig,
-                 &m),
+    EQ(qu_attach(B.pub, strlen(B.pub), "slh-dsa-sha2-128s", r.r[1].data.p, r.r[1].data.n, TEXT,
+                 TEXT_N, sig, &m),
        0);
     EQ(qu_verify_all(TEXT, TEXT_N, sig, m, B.blob, B.blob_n, &w), QU_GOOD);
     n = sizeof raw;
-    EQ(qu_to_sign(B.pub, strlen(B.pub), "ml-dsa-65", 1, TEXT, TEXT_N, raw, &n), 0);
+    EQ(qu_to_sign(B.pub, strlen(B.pub), "ml-dsa-87", 1, TEXT, TEXT_N, raw, &n), 0);
     EQ(n, 64);
-    n = 47;
-    EQ(qu_to_sign(B.pub, strlen(B.pub), "p-384", 1, TEXT, TEXT_N, raw, &n), QU_SIGN_ROOM);
+    n = 63;
+    EQ(qu_to_sign(B.pub, strlen(B.pub), "ml-dsa-87", 1, TEXT, TEXT_N, raw, &n), QU_SIGN_ROOM);
+    n = sizeof raw; /* it has none */
+    EQ(qu_to_sign(B.pub, strlen(B.pub), "slh-dsa-sha2-128s", 1, TEXT, TEXT_N, raw, &n),
+       QU_SIGN_KIND);
 }
 
 /* ---- what goes wrong while signing ---- */
@@ -1101,13 +1126,13 @@ static void test_secret(char secret[QU_KEY_FILE_MAX], size_t *secret_n)
         if (i == 2)
             memset(other + 32, 0, 48);
         else
-            other[32 * i + 31] ^= 1;
+            other[i ? 32 + 15 : 31] ^= 1;
         cipher(MBEDTLS_GCM_ENCRYPT, x, n, other, x + HEAD + pub_n);
         EQ(opens(x, n), QU_SIGN_FORMAT);
     }
     /* and one with a part of a kind of later, whose secret would not be used */
     memcpy(x, blob, n);
-    qu_i_put(x + HEAD + QU_HEAD + 4 + 6 + QU_MLDSA65_PUB, 0x7f01, 2);
+    qu_i_put(x + HEAD + QU_HEAD + 4 + 6 + QU_MLDSA87_PUB, 0x7f01, 2);
     cipher(MBEDTLS_GCM_ENCRYPT, x, n, parts, x + HEAD + pub_n);
     EQ(opens(x, n), QU_SIGN_KIND);
     EQ(shape(x, n), QU_SIGN_KIND);
@@ -1116,14 +1141,14 @@ static void test_secret(char secret[QU_KEY_FILE_MAX], size_t *secret_n)
     cipher(MBEDTLS_GCM_ENCRYPT, x, n - 48, parts, x + HEAD + pub_n);
     EQ(opens(x, n - 48), QU_SIGN_KIND);
     EQ(shape(x, n - 48), QU_SIGN_KIND);
-    /* the last public part, P-384's, is a byte short, and its secret is left out */
+    /* the last public part, SLH-DSA's, is a byte short, and its secret is left out */
     memcpy(x, blob, n);
     m = HEAD + (pub_n - 1) + 32 + TAG;
     qu_i_put(x + 4, (uint32_t)m, 4);
     qu_i_put(x + 40, (uint32_t)pub_n - 1, 4);
     qu_i_put(x + HEAD + 4, (uint32_t)pub_n - 1, 4);
     qu_i_put(x + HEAD + QU_HEAD, (uint32_t)(pub_n - 1 - QU_HEAD - 4), 4);
-    qu_i_put(x + HEAD + QU_HEAD + 4 + 6 + QU_MLDSA65_PUB + 2, QU_P384_PUB - 1, 4);
+    qu_i_put(x + HEAD + QU_HEAD + 4 + 6 + QU_MLDSA87_PUB + 2, QU_SLHDSA_PUB - 1, 4);
     cipher(MBEDTLS_GCM_ENCRYPT, x, m, parts, x + HEAD + pub_n - 1);
     EQ(opens(x, m), QU_SIGN_FORMAT);
     EQ(shape(x, m), QU_SIGN_FORMAT);
@@ -1137,23 +1162,25 @@ static void test_sign_limits(void)
     struct qu_records r;
     size_t n = sizeof raw, m, i, pub_n;
     const size_t a_n = strlen(A.pub);
-    const struct bytes good = signature(&A, PART_P384);
+    const struct bytes good = signature(&A, PART_SLHDSA);
     EQ(qu_i_read_signature(good.b, good.n, &r), 0);
     /* content */
-    EQ(qu_to_sign(A.pub, a_n, "p-384", 0, x, sizeof x, raw, &n), QU_SIGN_ROOM);
-    EQ(qu_to_sign(A.pub, a_n, "p-384", 0, x, QU_CONTENT_MAX, raw, &n), 0);
+    EQ(qu_to_sign(A.pub, a_n, "slh-dsa-sha2-128s", 0, x, sizeof x, raw, &n), QU_SIGN_ROOM);
+    EQ(qu_to_sign(A.pub, a_n, "slh-dsa-sha2-128s", 0, x, QU_CONTENT_MAX, raw, &n), 0);
     EQ(n, QU_CONTENT_MAX);
-    EQ(qu_to_sign(A.pub, a_n, "p-384", 0, x, 0, raw, &n), 0);
+    EQ(qu_to_sign(A.pub, a_n, "slh-dsa-sha2-128s", 0, x, 0, raw, &n), 0);
     EQ(n, 0);
     EQ(qu_to_sign(A.pub, a_n, NULL, 0, x, 1, raw, &n), QU_SIGN_KIND);
-    EQ(qu_to_sign("x", 1, "p-384", 0, x, 1, raw, &n), QU_SIGN_FORMAT);
+    EQ(qu_to_sign("x", 1, "slh-dsa-sha2-128s", 0, x, 1, raw, &n), QU_SIGN_FORMAT);
     m = 0;
     EQ(qu_key_sign(A.open, x, sizeof x, s.b, &m), QU_SIGN_ROOM);
-    EQ(qu_attach(A.pub, a_n, "p-384", r.r[0].data.p, r.r[0].data.n, x, sizeof x, s.b, &m),
+    EQ(qu_attach(A.pub, a_n, "slh-dsa-sha2-128s", r.r[0].data.p, r.r[0].data.n, x, sizeof x, s.b,
+                 &m),
        QU_SIGN_ROOM);
     m = QU_SIGNATURE_MAX + 1;
     EQ(qu_key_sign(A.open, TEXT, TEXT_N, s.b, &m), QU_SIGN_ROOM);
-    EQ(qu_attach(A.pub, a_n, "p-384", r.r[0].data.p, r.r[0].data.n, TEXT, TEXT_N, s.b, &m),
+    EQ(qu_attach(A.pub, a_n, "slh-dsa-sha2-128s", r.r[0].data.p, r.r[0].data.n, TEXT, TEXT_N, s.b,
+                 &m),
        QU_SIGN_FORMAT);
     m = 9;
     EQ(qu_key_sign(A.open, TEXT, TEXT_N, s.b, &m), QU_SIGN_FORMAT);
@@ -1161,7 +1188,8 @@ static void test_sign_limits(void)
     /* the lengths a raw signature can have */
     m = 0;
     for (i = 0; i < 2; i++)
-        EQ(qu_attach(A.pub, a_n, "p-384", x, i ? QU_P384_SIG_MAX + 1 : 1, TEXT, TEXT_N, s.b, &m),
+        EQ(qu_attach(A.pub, a_n, "slh-dsa-sha2-128s", x, i ? QU_SLHDSA_SIG + 1 : QU_SLHDSA_SIG - 1,
+                     TEXT, TEXT_N, s.b, &m),
            QU_SIGN_UNFIT);
     /* a signature with as many parts as there may be, and one with no room for another */
     start(&s, "QUS1");
@@ -1176,18 +1204,18 @@ static void test_sign_limits(void)
     EQ(qu_key_sign(A.open, TEXT, TEXT_N, s.b, &m), QU_SIGN_ROOM);
     /* public keys: parts of a wrong length, two keys, nothing, too long; two that don't fit */
     for (i = 0; i < 2; i++) {
-        struct qu_span wrong = i ? A.mldsa : A.p384;
+        struct qu_span wrong = i ? A.mldsa : A.slhdsa;
         wrong.n--;
         start(&k, "QUK1");
         qu_i_put(k.b + QU_HEAD, (uint32_t)(QU_KEY_RECORD + wrong.n), 4);
         k.n += 4;
-        key_part(&k, i ? QU_KIND_MLDSA65 : QU_KIND_P384, wrong);
+        key_part(&k, i ? QU_KIND_MLDSA87 : QU_KIND_SLHDSA, wrong);
         qu_i_put(k.b + 4, (uint32_t)k.n, 4);
         pub_n = pem("QUPDATE PUBLIC KEY", k.b, k.n, pub);
         EQ(qu_keys_make(pub, pub_n, NULL, 0, keys, &n), QU_SIGN_FORMAT);
         EQ(qu_keys_make(A.pub, a_n, pub, pub_n, keys, &n), QU_SIGN_FORMAT);
         EQ(n, 0);
-        EQ(qu_public_add(pub, i ? "p-384" : "ml-dsa-65", x, 1), QU_SIGN_FORMAT);
+        EQ(qu_public_add(pub, i ? "slh-dsa-sha2-128s" : "ml-dsa-87", x, 1), QU_SIGN_FORMAT);
     }
     EQ(qu_keys_make(A.pub, a_n, B.pub, strlen(B.pub), keys, &n), 0);
     EQ(qu_keys_make(pub, pem("QUPDATE PUBLIC KEY", keys, n, pub), NULL, 0, keys, &n),
@@ -1208,7 +1236,7 @@ static void test_sign_limits(void)
     }
     EQ(qu_keys_make(pub, strlen(pub), NULL, 0, keys, &n), 0);
     EQ(qu_keys_make(pub, strlen(pub), big, strlen(big), keys, &n), QU_SIGN_ROOM);
-    EQ(qu_to_sign(pub, strlen(pub), "p-384", 0, x, 1, raw, &n), QU_SIGN_KIND);
+    EQ(qu_to_sign(pub, strlen(pub), "slh-dsa-sha2-128s", 0, x, 1, raw, &n), QU_SIGN_KIND);
 }
 
 #ifdef QU_TEST_NOMEM
@@ -1251,7 +1279,7 @@ static int add_again(const char *spki, size_t n)
 {
     static char pub[QU_KEY_FILE_MAX];
     *pub = 0;
-    return qu_public_add(pub, "ml-dsa-65", spki, n);
+    return qu_public_add(pub, "ml-dsa-87", spki, n);
 }
 
 static void test_no_memory_signing(const char *secret, size_t secret_n)
@@ -1264,25 +1292,23 @@ static void test_no_memory_signing(const char *secret, size_t secret_n)
     size_t n;
     int i;
     EQ(qu_i_read_signature(s.b, s.n, &r), 0);
-    EACH_NOMEM(20, open_again(secret, secret_n));
+    EACH_NOMEM(12, open_again(secret, secret_n));
     EACH_NOMEM(20, sign_again());
     {
-        static const unsigned char head[] = {0x30, 0x82, 0x07, 0xb2, 0x30, 0x0b, 0x06, 0x09,
+        static const unsigned char head[] = {0x30, 0x82, 0x0a, 0x32, 0x30, 0x0b, 0x06, 0x09,
                                              0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03,
-                                             0x12, 0x03, 0x82, 0x07, 0xa1, 0x00};
-        unsigned char spki[sizeof head + QU_MLDSA65_PUB];
+                                             0x13, 0x03, 0x82, 0x0a, 0x21, 0x00};
+        unsigned char spki[sizeof head + QU_MLDSA87_PUB];
         memcpy(spki, head, sizeof head);
-        memcpy(spki + sizeof head, A.mldsa.p, QU_MLDSA65_PUB);
+        memcpy(spki + sizeof head, A.mldsa.p, QU_MLDSA87_PUB);
         n = pem("PUBLIC KEY", spki, sizeof spki, a);
         EACH_NOMEM(1, add_again(a, n));
     }
-    EACH_NOMEM(3, qu_keys_make(A.pub, a_n, B.pub, strlen(B.pub), out, &n));
-    for (i = 0; i < 2; i++) {
-        EACH_NOMEM(
-            3, (n = sizeof out, qu_to_sign(A.pub, a_n, qu_kind_name(i), 1, TEXT, TEXT_N, out, &n)));
-        EACH_NOMEM(3, (n = 0, qu_attach(A.pub, a_n, qu_kind_name(i), r.r[i].data.p, r.r[i].data.n,
-                                        TEXT, TEXT_N, out, &n)));
-    }
+    /* (SLH-DSA and the files take none) */
+    EACH_NOMEM(2,
+               (n = sizeof out, qu_to_sign(A.pub, a_n, qu_kind_name(0), 1, TEXT, TEXT_N, out, &n)));
+    EACH_NOMEM(8, (n = 0, qu_attach(A.pub, a_n, qu_kind_name(0), r.r[0].data.p, r.r[0].data.n, TEXT,
+                                    TEXT_N, out, &n)));
     /* (600000 rounds each time: only the first ones, and what is made has to open) */
     for (i = 1; i < 4; i++) {
         int e;
@@ -1371,7 +1397,7 @@ static void test_openssl(void)
         CHECK(m > 10 && bad <= 1);
     }
     EQ(check_n("else", 4, &good, &k, &w), QU_BAD);
-    CHECK(silent <= 1); /* 3.5.10: BUF_MEM_grow() in ossl_ecdsa_verify() raises no error */
+    EQ(silent, 0);
     printf("no memory in OpenSSL: %d allocations, each failed once, %d read as bad\n", n - 1,
            silent);
 }
@@ -1397,7 +1423,7 @@ static void test_no_memory(void)
     qu_test_nomem = 1;
     CHECK(!qu_hash_new() && qu_test_nomem == 0);
 #endif
-    CHECK(n > (MLDSA ? 5 : 1));
+    CHECK(n > (MLDSA ? 8 : 0)); /* (SLH-DSA takes none) */
     printf("no memory: %d allocations, each failed once\n", n - 1);
 #endif
 }
@@ -1515,7 +1541,7 @@ static void test_files(void)
         }
         qu_test_nomem = 0;
         EQ(got, QU_GOOD);
-        CHECK(f && at > 2);
+        CHECK(f && at > (MLDSA ? 8 : 1)); /* (SLH-DSA takes none) */
         if (f)
             fclose(f);
 #endif
@@ -1567,12 +1593,14 @@ ssize_t getrandom(void *out, size_t n, unsigned flags)
 }
 #endif
 
-/* No file can be opened either, so there are no random numbers: the key isn't at fault */
+/* No file can be opened either, so there are no random numbers: no signature. Opening takes none */
 static void test_no_random(void)
 {
+    static unsigned char sig[QU_SIGNATURE_MAX];
     struct rlimit was, none;
     struct qu_key *k;
-    int r;
+    size_t n = 0;
+    int r, opened;
     EQ(getrlimit(RLIMIT_NOFILE, &was), 0);
     none = was;
     none.rlim_cur = 0;
@@ -1580,13 +1608,16 @@ static void test_no_random(void)
 #ifdef __linux__
     no_getrandom = 1;
 #endif
-    r = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+    opened = qu_key_open(A.secret, strlen(A.secret), PASS, strlen(PASS), &k);
+    r = qu_key_sign(A.open, TEXT, TEXT_N, sig, &n);
 #ifdef __linux__
     no_getrandom = 0;
 #endif
     EQ(setrlimit(RLIMIT_NOFILE, &was), 0);
+    EQ(opened, 0);
+    qu_key_close(k);
     EQ(r, QU_SIGN_FAILED);
-    CHECK(!k);
+    CHECK(!n);
 }
 #endif
 

@@ -1147,7 +1147,7 @@ def update_sequences(updater):
         return program, contents("made.sig")
 
     if not os.path.exists("half.key"):
-        do("newkey", "half", "--only", "p-384")
+        do("newkey", "half", "--only", "slh-dsa-sha2-128s")
         do("keys", "half.keys", "half.pub")
     s = serve("fine", ssl.TLSVersion.TLSv1_3, Store)
     at = "https://localhost:%d/" % s.server_port

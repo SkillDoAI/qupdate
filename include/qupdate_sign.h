@@ -40,11 +40,11 @@ enum qu_sign_error {
 /** A short English phrase. */
 const char *qu_sign_error_text(int error);
 
-/** The kinds there are, by number from 0; NULL after the last. "ml-dsa-65", "p-384". */
+/** The kinds there are, by number from 0; NULL after the last. "ml-dsa-87", "slh-dsa-sha2-128s". */
 const char *qu_kind_name(int i);
 
 /** A new key. only: NULL for the usual kinds (today every one), or the names of those it is to
- * have: "p-384", or "p-384+ml-dsa-65". Both texts end in a NUL. */
+ * have: "slh-dsa-sha2-128s", or "ml-dsa-87+slh-dsa-sha2-128s". Both texts end in a NUL. */
 QU_MUST_CHECK int qu_key_new(const char *only, const char *pass, size_t pass_n,
                              char secret[QU_KEY_FILE_MAX], char pub[QU_KEY_FILE_MAX]);
 
@@ -66,14 +66,14 @@ QU_MUST_CHECK int qu_key_sign(const struct qu_key *key, const void *content, siz
 /** @name A key whose secret parts are somewhere else, such as a key service
  * @{ */
 
-/** What has to be signed there. As a digest: the SHA-384 for p-384, the 64-byte "external mu" for
- * ml-dsa-65 (QU_SIGN_KIND for a kind that has none). Otherwise the content itself. *out_n: room,
- * then length. */
+/** What has to be signed there. As a digest: the 64-byte "external mu" for ml-dsa-87; slh-dsa has
+ * none (QU_SIGN_KIND). Otherwise the content itself. *out_n: room, then length. */
 QU_MUST_CHECK int qu_to_sign(const char *pub, size_t pub_n, const char *kind, int digest,
                              const void *content, size_t content_n, unsigned char *out,
                              size_t *out_n);
-/** Puts a signature made there into sig, once it has been checked. raw is DER for p-384, the plain
- * 3309 bytes for ml-dsa-65. What *sig_n says is in sig already stays, as in qu_key_sign. */
+/** Puts a signature made there into sig, once it has been checked. raw: the plain 4627
+ * bytes of ml-dsa-87 or 7856 of slh-dsa-sha2-128s. What *sig_n says is in sig already stays, as in
+ * qu_key_sign. */
 QU_MUST_CHECK int qu_attach(const char *pub, size_t pub_n, const char *kind, const void *raw,
                             size_t raw_n, const void *content, size_t content_n,
                             unsigned char sig[QU_SIGNATURE_MAX], size_t *sig_n);

@@ -50,7 +50,7 @@ echo download >app.tgz
 
 ok "$T" newkey one --pass-file one.txt
 ok "$T" newkey two --pass-env TWO
-ok "$T" newkey only --only ml-dsa-65 --pass-env TWO
+ok "$T" newkey only --only ml-dsa-87 --pass-env TWO
 no "$T" newkey one --pass-file one.txt
 said "is there already"
 echo short >short.txt
@@ -88,9 +88,9 @@ ok "$T" checkkey one.key --pass-env ONE
 # an option that would do nothing
 no "$T" newkey three --pass-env TWO --pub one.pub
 said "isn't for this command"
-no "$T" checkkey one.key --only p-384 --pass-file one.txt
+no "$T" checkkey one.key --only slh-dsa-sha2-128s --pass-file one.txt
 said "isn't for this command"
-no "$T" sign --key one.key --pass-file one.txt --only p-384 $REL app.tgz
+no "$T" sign --key one.key --pass-file one.txt --only slh-dsa-sha2-128s $REL app.tgz
 said "isn't for this command"
 no "$T" sign --key one.key --pass-file one.txt --trusted-keys $REL app.tgz
 said "not both"
@@ -132,7 +132,7 @@ no "$T" verify --pub one.pub $REL $REL several
 said "only once"
 no "$T" verify --keys same.keys --keys alone.keys $REL several
 said "only once"
-no "$T" newkey three --pass-env TWO --only p-384 --only ml-dsa-65
+no "$T" newkey three --pass-env TWO --only slh-dsa-sha2-128s --only ml-dsa-87
 said "only once"
 no "$T" keys three.h --c-array A --c-array B one.pub
 said "only once"
@@ -190,7 +190,7 @@ said "has signed it already"
 no "$T" sign --add --key only.key --pass-env TWO --release app 1.1 linux-arm64 app.tgz
 said "something else"
 ok "$T" show app.tgz.sig
-said "ml-dsa-65, 3309 bytes"
+said "ml-dsa-87, 4627 bytes"
 [ "$(grep -c '^signature' out)" = 4 ] || {
     echo "FAIL: not four signatures"
     fails=$((fails + 1))
@@ -257,13 +257,13 @@ said "one FILE"
 no "$T" verify --pub one.pub $REL debug.tgz app.tgz
 said "one FILE"
 ok "$T" keys only.bin only.pub
-said "has no p-384 part"
+said "has no slh-dsa-sha2-128s part"
 no "$T" verify --keys both.bin --pub one.pub $REL app.tgz
 said "not both"
 cp app.tgz.sig keep.sig
 ok "$T" sign --add --key only.key --pass-env TWO $REL app.tgz
 ok "$T" verify --pub only.pub $REL app.tgz
-said "has no p-384 part"
+said "has no slh-dsa-sha2-128s part"
 ok "$T" verify --pub one.pub $REL app.tgz
 if grep -q "has no" out; then
     echo "FAIL: a note for a key with both"
@@ -356,20 +356,20 @@ cmp trusted.bin again.bin || {
     fails=$((fails + 1))
 }
 
-# what 0.1 and 0.2 made, with P-256: ML-DSA alone is there, and isn't enough
-mkdir p256 && cp "$G"_p256/* p256/
-no "$T" verify --keys p256/trusted.bin --release app 1.0 any p256/app.txt
+# what 0.1 and 0.2 made, with P-256 and ML-DSA-65: read, and no longer good
+mkdir old && cp "${G}_0_2"/* old/
+no "$T" verify --keys old/trusted.bin --release app 1.0 any old/app.txt
 said "can't be checked here"
-said "has no p-384 part"
-no "$T" verify --pub p256/test-1.pub p256/message.txt
+no "$T" verify --pub old/test-1.pub old/message.txt
 said "can't be checked here"
-no "$T" checkkey p256/test-1.key p256/test-1.pub --pass-file golden.txt
+no "$T" checkkey old/test-1.key old/test-1.pub --pass-file golden.txt
 said "no such kind of signature"
-no "$T" sign --key p256/test-1.key --pass-file golden.txt app.txt
+no "$T" sign --key old/test-1.key --pass-file golden.txt app.txt
 said "no such kind of signature"
-ok "$T" show p256/test-1.pub
+ok "$T" show old/test-1.pub
 said "kind 1, not known here"
-ok "$T" show p256/test-1.key
+said "kind 2, not known here"
+ok "$T" show old/test-1.key
 said "a kind not known here"
 
 # no stdout or stderr, and a full disk
@@ -445,7 +445,7 @@ no "$T" verify --keys hello hello
 said "public keys are damaged"
 no "$T" verify --keys zeros hello
 said "too large"
-no "$T" makepub bad.pub p-384=missing
+no "$T" makepub bad.pub slh-dsa-sha2-128s=missing
 said "no missing"
 no "$T" keys nowhere/bad.keys one.pub
 said "nowhere/bad.keys: "
@@ -486,7 +486,7 @@ said 'product a.xc2.x9b2J.xe2.x80.xaeb.x1b.2J$'
 {
     # the lines and nothing behind them, or too much
     ok "$T" tosign --pub one.pub $REL app.tgz
-    cp app.tgz.p-384.message app.tgz.old
+    cp app.tgz.slh-dsa-sha2-128s.message app.tgz.old
     rm -f app.tgz.sig # (app.tgz was changed above)
     ok "$T" sign --key one.key --pass-file one.txt $REL app.tgz
     cp app.tgz.sig app.tgz.whole
@@ -514,7 +514,7 @@ said 'product a.xc2.x9b2J.xe2.x80.xaeb.x1b.2J$'
     # signatures by many keys: over 32 KB
     cp app.tgz.whole app.tgz.sig
     for i in 1 2 3 4 5 6 7 8 9 10; do # (16 parts at most)
-        ok "$T" newkey many$i --only ml-dsa-65 --pass-env TWO
+        ok "$T" newkey many$i --only ml-dsa-87 --pass-env TWO
         ok "$T" sign --add --key many$i.key --pass-env TWO $REL app.tgz
     done
     [ "$(wc -c <app.tgz.sig)" -gt 32768 ] || {
@@ -568,7 +568,7 @@ no "$T" newkey a b
 said "one NAME"
 no "$T" newkey new --only rot13 --pass-env TWO
 said "no such kind"
-for kinds in "" + p-384+ +p-384 p-384+rot13 p-384+p-384 p-384,ml-dsa-65 p-38 p-3844 p-256 "ml-dsa-65 "; do
+for kinds in "" + slh-dsa-sha2-128s+ +slh-dsa-sha2-128s slh-dsa-sha2-128s+rot13 slh-dsa-sha2-128s+slh-dsa-sha2-128s slh-dsa-sha2-128s,ml-dsa-87 slh-dsa-sha2-128 slh-dsa-sha2-128s4 p-256 ml-dsa-65 "ml-dsa-87 "; do
     no "$T" newkey new --only "$kinds" --pass-env TWO
     said "no such kind"
 done
@@ -576,10 +576,10 @@ done
     echo "FAIL: a key of kinds that there aren't"
     fails=$((fails + 1))
 }
-ok "$T" newkey pair --only ml-dsa-65+p-384 --pass-env TWO
+ok "$T" newkey pair --only ml-dsa-87+slh-dsa-sha2-128s --pass-env TWO
 ok "$T" show pair.pub
-said "p-384"
-said "ml-dsa-65"
+said "slh-dsa-sha2-128s"
+said "ml-dsa-87"
 ok "$T" checkkey pair.key pair.pub --pass-env TWO
 ok "$T" keys pair.bin pair.pub
 no "$T" newkey nowhere/new --pass-env TWO
@@ -620,7 +620,7 @@ no "$T" show a b
 said "show: one FILE"
 no "$T" makepub bad.pub
 said "makepub: OUT.pub"
-no "$T" makepub bad.pub p-384
+no "$T" makepub bad.pub slh-dsa-sha2-128s
 said "KIND=FILE"
 no "$T" makepub bad.pub rot13=one.pub
 said "no kind"
@@ -628,14 +628,14 @@ no "$T" tosign hello
 said "tosign: --pub"
 no "$T" tosign --pub one.pub --pub two.pub hello
 said "tosign: --pub"
-no "$T" attach hello p-384=x
+no "$T" attach hello slh-dsa-sha2-128s=x
 said "attach: --pub"
 no "$T" attach --pub one.pub hello
 said "attach: --pub"
-no "$T" attach --pub one.pub --pub two.pub hello p-384=x
+no "$T" attach --pub one.pub --pub two.pub hello slh-dsa-sha2-128s=x
 said "a second --pub"
 cp hello fresh
-no "$T" attach --pub one.pub $REL fresh p-384=missing
+no "$T" attach --pub one.pub $REL fresh slh-dsa-sha2-128s=missing
 said "no missing"
 cp hello ./--add
 ok "$T" sign --key one.key --pass-file one.txt -- --add
@@ -644,53 +644,54 @@ ok sh -c '[ ! -e new.key ] && [ ! -e bad.pub ] && [ ! -e three.h ] && [ ! -e bad
 
 # a key service, played by OpenSSL if it knows ML-DSA. The one that comes with macOS doesn't.
 for O in "${OPENSSL:-openssl}" /opt/homebrew/opt/openssl/bin/openssl /usr/local/opt/openssl/bin/openssl; do
-    O=$(command -v "$O") && "$O" genpkey -algorithm ML-DSA-65 -out m.pem 2>/dev/null && break
+    O=$(command -v "$O") && "$O" genpkey -algorithm ML-DSA-87 -out m.pem 2>/dev/null && break
 done
 openssl() { "$O" "$@"; }
-if openssl genpkey -algorithm ML-DSA-65 -out m.pem 2>/dev/null; then
-    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out p.pem
+if openssl genpkey -algorithm ML-DSA-87 -out m.pem 2>/dev/null; then
+    ok openssl genpkey -algorithm SLH-DSA-SHA2-128s -out p.pem
     ok openssl pkey -in p.pem -pubout -outform DER -out p.der
     ok openssl pkey -in m.pem -pubout -out m.pub
-    ok openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out p256.pem
-    ok openssl pkey -in p256.pem -pubout -outform DER -out p256.der
-    ok "$T" makepub kms.pub p-384=p.der ml-dsa-65=m.pub
-    no "$T" makepub bad.pub p-384=p.der p-384=p.der
-    said "a second p-384 key"
-    no "$T" makepub bad.pub p-384=p256.der
+    ok openssl genpkey -algorithm SLH-DSA-SHAKE-128s -out other.pem
+    ok openssl pkey -in other.pem -pubout -outform DER -out other.der
+    ok "$T" makepub kms.pub slh-dsa-sha2-128s=p.der ml-dsa-87=m.pub
+    no "$T" makepub bad.pub slh-dsa-sha2-128s=p.der slh-dsa-sha2-128s=p.der
+    said "a second slh-dsa-sha2-128s key"
+    no "$T" makepub bad.pub slh-dsa-sha2-128s=other.der
     said "not a file of this kind"
-    no "$T" makepub bad.pub p-384=m.pub
+    no "$T" makepub bad.pub slh-dsa-sha2-128s=m.pub
     said "not a file of this kind"
-    no "$T" makepub bad.pub ml-dsa-65=p.der
+    no "$T" makepub bad.pub ml-dsa-87=p.der
     said "not a file of this kind"
     for how in digest message; do
-        rm -f app.tgz.sig app.tgz.p-384.* app.tgz.ml-dsa-65.* p.sig m.sig
+        rm -f app.tgz.sig app.tgz.slh-dsa-sha2-128s.* app.tgz.ml-dsa-87.* p.sig m.sig
         ok "$T" tosign --pub kms.pub $REL app.tgz
-        ok openssl pkeyutl -sign -inkey p.pem -in app.tgz.p-384.digest -pkeyopt digest:sha384 -out p.sig
+        ok [ ! -e app.tgz.slh-dsa-sha2-128s.digest ] # it has none
+        ok openssl pkeyutl -sign -rawin -inkey p.pem -in app.tgz.slh-dsa-sha2-128s.message -out p.sig
         if [ $how = digest ]; then
-            ok openssl pkeyutl -sign -inkey m.pem -in app.tgz.ml-dsa-65.digest -pkeyopt mu:1 -out m.sig
+            ok openssl pkeyutl -sign -inkey m.pem -in app.tgz.ml-dsa-87.digest -pkeyopt mu:1 -out m.sig
         else
-            ok openssl pkeyutl -sign -rawin -inkey m.pem -in app.tgz.ml-dsa-65.message -out m.sig
+            ok openssl pkeyutl -sign -rawin -inkey m.pem -in app.tgz.ml-dsa-87.message -out m.sig
         fi
-        no "$T" attach --pub one.pub $REL app.tgz p-384=p.sig
+        no "$T" attach --pub one.pub $REL app.tgz slh-dsa-sha2-128s=p.sig
         said "isn't this key's"
-        no "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig ml-dsa-65=p.sig
+        no "$T" attach --pub kms.pub $REL app.tgz slh-dsa-sha2-128s=p.sig ml-dsa-87=p.sig
         said "isn't this key's"
         [ ! -e app.tgz.sig ] || {
             echo "FAIL: half a signature was written"
             fails=$((fails + 1))
         }
-        ok "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig
-        said "lacks the ml-dsa-65 signature"
+        ok "$T" attach --pub kms.pub $REL app.tgz slh-dsa-sha2-128s=p.sig
+        said "lacks the ml-dsa-87 signature"
         no "$T" verify --pub kms.pub $REL app.tgz
         said "can't be checked here"
-        ok "$T" attach --add --pub kms.pub $REL app.tgz ml-dsa-65=m.sig
+        ok "$T" attach --add --pub kms.pub $REL app.tgz ml-dsa-87=m.sig
         grep -q lacks out && {
             echo "FAIL: a note for a whole signature"
             fails=$((fails + 1))
         }
         ok "$T" verify --pub kms.pub $REL app.tgz
         rm app.tgz.sig
-        ok "$T" attach --pub kms.pub $REL app.tgz p-384=p.sig ml-dsa-65=m.sig
+        ok "$T" attach --pub kms.pub $REL app.tgz slh-dsa-sha2-128s=p.sig ml-dsa-87=m.sig
         ok "$T" verify --pub kms.pub $REL app.tgz
         ok "$T" sign --add --key one.key --pass-file one.txt $REL app.tgz
         ok "$T" verify --pub kms.pub $REL app.tgz
