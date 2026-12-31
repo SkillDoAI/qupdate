@@ -59,7 +59,7 @@ int qu_i_sha256(const void *data, size_t n, unsigned char out[32])
     failed = mbedtls_sha256_starts(&c, 0) || add(&c, data, n, n >= 4096 && HAS_FAST()) ||
              mbedtls_sha256_finish(&c, out);
     mbedtls_sha256_free(&c);
-    return failed ? -1 : 0;
+    return -failed; /* (0 or 1) */
 }
 
 #ifdef QU_NEED_MLDSA87
@@ -112,5 +112,5 @@ int qu_hash_end(struct qu_hash *h, unsigned char sha256[32])
     failed = h->failed || mbedtls_sha256_finish(&h->c, sha256);
     mbedtls_sha256_free(&h->c);
     qu_i_free(h);
-    return failed ? -1 : 0;
+    return -failed; /* (0 or 1) */
 }
