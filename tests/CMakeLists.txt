@@ -7,7 +7,7 @@ set(src ${PROJECT_SOURCE_DIR}/src)
 function(qu_variant name crypto)
     # memory.c again: with QU_TEST_NOMEM the n-th allocation fails, in the tests only
     add_library(qu_${name} STATIC ${src}/check.c ${src}/release_file.c ${src}/sign.c ${src}/crypto_${crypto}.c ${src}/memory.c
-        $<TARGET_OBJECTS:qu_mldsa>)
+        $<TARGET_OBJECTS:qu_mldsa> $<TARGET_OBJECTS:qu_slhdsa>)
     target_include_directories(qu_${name} PUBLIC ${PROJECT_SOURCE_DIR}/include)
     target_compile_definitions(qu_${name} PUBLIC QU_ALL_KINDS ${ARGN})
     target_link_libraries(qu_${name} PUBLIC qu_mbedtls $<$<BOOL:${WIN32}>:bcrypt>)
@@ -39,25 +39,26 @@ foreach(crypto IN LISTS cryptos)
         set(nomem QU_TEST_NOMEM)
     endif()
     qu_variant(${crypto} ${crypto} ${nomem})
-    qu_variant(${crypto}_p256 ${crypto} ${nomem} QU_REQUIRE_P256_ONLY)
-    qu_variant(${crypto}_mldsa65 ${crypto} ${nomem} QU_REQUIRE_MLDSA65_ONLY)
+    qu_variant(${crypto}_slhdsa ${crypto} ${nomem} QU_REQUIRE_SLHDSA_ONLY)
+    qu_variant(${crypto}_mldsa87 ${crypto} ${nomem} QU_REQUIRE_MLDSA87_ONLY)
     qu_variant(${crypto}_later ${crypto} ${nomem} QU_TEST_KIND)
-    qu_variant(${crypto}_later_p256 ${crypto} ${nomem} QU_TEST_KIND QU_REQUIRE_P256_ONLY)
+    qu_variant(${crypto}_later_slhdsa ${crypto} ${nomem} QU_TEST_KIND QU_REQUIRE_SLHDSA_ONLY)
     foreach(t test_vectors test_threads fuzz)
         add_executable(${t}_${crypto} ${t}.c)
         target_link_libraries(${t}_${crypto} PRIVATE qu_${crypto} Threads::Threads)
         target_compile_options(${t}_${crypto} PRIVATE ${warnings})
         set_target_properties(${t}_${crypto} PROPERTIES C_STANDARD 11)
     endforeach()
-    add_test(NAME vectors-${crypto} COMMAND test_vectors_${crypto} mldsa_acvp.txt 15 mldsa_openssl.txt 12
-        mldsa_edge.txt 1 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME vectors-${crypto} COMMAND test_vectors_${crypto} mldsa mldsa_acvp.txt 15
+        mldsa mldsa_openssl.txt 12 mldsa mldsa_edge.txt 1 slhdsa slhdsa_acvp.txt 14 slhdsa slhdsa_openssl.txt 12
+        slhdsa-key slhdsa_keys.txt 10 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME threads-${crypto} COMMAND test_threads_${crypto})
     add_test(NAME fuzz-${crypto} COMMAND fuzz_${crypto} 20000)
 endforeach()
 
 # Programs as they were written for earlier versions, with today's library. With QU_WERROR a warning
 # is an error, but not the one that something is given up
-foreach(version 0_1)
+foreach(version 0_3)
     add_executable(old_${version} old/v${version}.c)
     target_link_libraries(old_${version} PRIVATE qupdate)
     if(QU_BUILD_FETCH)
@@ -77,12 +78,12 @@ foreach(crypto IN LISTS cryptos)
     add_dependencies(threads test_threads_${crypto})
 endforeach()
 
-add_executable(test_hash test_hash.c)
+add_executable(test_hash test_hash.c $<TARGET_OBJECTS:qu_slhdsa>)
 target_include_directories(test_hash PRIVATE ${PROJECT_SOURCE_DIR}/include)
 target_link_libraries(test_hash PRIVATE qu_mbedtls)
 target_compile_options(test_hash PRIVATE ${warnings})
 set_target_properties(test_hash PROPERTIES C_STANDARD 11)
-target_compile_definitions(test_hash PRIVATE QU_REQUIRE_P256_ONLY)
+target_compile_definitions(test_hash PRIVATE QU_REQUIRE_SLHDSA_ONLY)
 add_test(NAME hash COMMAND test_hash)
 
 if(QU_BUILD_FUZZ)
@@ -102,7 +103,7 @@ if(DEFINED CMAKE_C_EXTENSIONS)
 endif()
 
 # In somebody else's project
-set(leaks OFF flags settings QU_REQUIRE_P256_ONLY MBEDTLS_USER_CONFIG_FILE)
+set(leaks OFF flags settings QU_REQUIRE_SLHDSA_ONLY MBEDTLS_USER_CONFIG_FILE)
 if(NOT MSVC)
     list(APPEND leaks config)
 endif()
@@ -114,21 +115,21 @@ foreach(leak ${leaks})
     add_test(NAME embed-${leak} COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
         ${CMAKE_CURRENT_SOURCE_DIR}/embed ${CMAKE_CURRENT_BINARY_DIR}/embed-${leak}
         --build-generator ${CMAKE_GENERATOR} --build-options -DQU_DIR=${PROJECT_SOURCE_DIR} -DLEAK=${leak}
-        -DQU_MBEDTLS_DIR=${QU_MBEDTLS} -DQU_MLDSA_DIR=${QU_MLDSA} ${same} ${run})
+        -DQU_MBEDTLS_DIR=${QU_MBEDTLS} -DQU_MLDSA_DIR=${QU_MLDSA} -DQU_SLHDSA_DIR=${QU_SLHDSA} ${same} ${run})
 endforeach()
 set_tests_properties(embed-MBEDTLS_USER_CONFIG_FILE PROPERTIES PASS_REGULAR_EXPRESSION "would change the mbedTLS")
 if(NOT MSVC)
     set_tests_properties(embed-config PROPERTIES PASS_REGULAR_EXPRESSION "MBEDTLS_CONFIG_FILE is somebody else's")
 endif()
-set_tests_properties(embed-QU_REQUIRE_P256_ONLY PROPERTIES PASS_REGULAR_EXPRESSION "QU_REQUIRE_MLDSA65_ONLY: one of them")
+set_tests_properties(embed-QU_REQUIRE_SLHDSA_ONLY PROPERTIES PASS_REGULAR_EXPRESSION "QU_REQUIRE_MLDSA87_ONLY: one of them")
 
 # Without the signing part, as in a program that only checks
 foreach(crypto IN LISTS cryptos)
-    foreach(policy p-256+ml-dsa-65 p-256 ml-dsa-65)
+    foreach(policy ml-dsa-87+slh-dsa-sha2-128s ml-dsa-87 slh-dsa-sha2-128s)
         add_test(NAME verify-${crypto}-${policy} COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             ${CMAKE_CURRENT_SOURCE_DIR}/verify ${CMAKE_CURRENT_BINARY_DIR}/verify-${crypto}-${policy}
             --build-generator ${CMAKE_GENERATOR} --build-options -DQU_DIR=${PROJECT_SOURCE_DIR}
-            -DQU_CRYPTO=${crypto} -DQU_REQUIRE=${policy} -DQU_MBEDTLS_DIR=${QU_MBEDTLS} -DQU_MLDSA_DIR=${QU_MLDSA}
+            -DQU_CRYPTO=${crypto} -DQU_REQUIRE=${policy} -DQU_MBEDTLS_DIR=${QU_MBEDTLS} -DQU_MLDSA_DIR=${QU_MLDSA} -DQU_SLHDSA_DIR=${QU_SLHDSA}
             -DOPENSSL_INCLUDE_DIR=${OPENSSL_INCLUDE_DIR} -DOPENSSL_CRYPTO_LIBRARY=${OPENSSL_CRYPTO_LIBRARY}
             ${same}
             --test-command verify ${CMAKE_CURRENT_SOURCE_DIR}/golden ${policy})
@@ -150,7 +151,7 @@ if(UNIX)
         set_target_properties(qupdate-fault PROPERTIES C_STANDARD 11)
         # And the library's: fault_lib.h
         add_executable(qupdate-deep ${PROJECT_SOURCE_DIR}/tool/main.c ${src}/check.c ${src}/release_file.c
-            ${src}/sign.c ${src}/crypto_small.c $<TARGET_OBJECTS:qu_mldsa>)
+            ${src}/sign.c ${src}/crypto_small.c $<TARGET_OBJECTS:qu_mldsa> $<TARGET_OBJECTS:qu_slhdsa>)
         target_compile_options(qupdate-deep PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/fault_lib.h -U_FORTIFY_SOURCE)
         target_link_libraries(qupdate-deep PRIVATE qu_mbedtls)
         target_include_directories(qupdate-deep PRIVATE ${PROJECT_SOURCE_DIR}/include)
@@ -158,7 +159,7 @@ if(UNIX)
         set(deep_openssl)
         if(OpenSSL_FOUND)
             add_executable(qupdate-deep_openssl ${PROJECT_SOURCE_DIR}/tool/main.c ${src}/check.c ${src}/release_file.c
-                ${src}/sign.c ${src}/crypto_openssl.c $<TARGET_OBJECTS:qu_mldsa>)
+                ${src}/sign.c ${src}/crypto_openssl.c $<TARGET_OBJECTS:qu_mldsa> $<TARGET_OBJECTS:qu_slhdsa>)
             target_compile_options(qupdate-deep_openssl PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/fault_lib.h -U_FORTIFY_SOURCE)
             target_compile_definitions(qupdate-deep_openssl PRIVATE QU_FAULT_OPENSSL)
             target_link_libraries(qupdate-deep_openssl PRIVATE qu_mbedtls OpenSSL::Crypto)
@@ -235,13 +236,13 @@ if(QU_BUILD_FETCH)
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_FOUND AND QU_BUILD_EXAMPLES AND QU_CRYPTO STREQUAL "small") # the README's quick start, word for word
         add_test(NAME readme COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/readme_test.py
-            ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${QU_MBEDTLS} ${QU_MLDSA} ${same})
+            ${PROJECT_SOURCE_DIR} ${PROJECT_BINARY_DIR} ${QU_MBEDTLS} ${QU_MLDSA} ${QU_SLHDSA} ${same})
     endif()
     if(Python3_FOUND AND NOT QU_FETCH_NO_CERTIFICATE_CHECK)
         add_test(NAME fetch-local COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/fetch_local_test.py
             $<TARGET_FILE:qupdate-fetch-test> $<TARGET_FILE:qupdate-fetch-fault>
             $<TARGET_FILE:fetch_twice> $<TARGET_FILE:fetch_release> $<TARGET_FILE:qupdate-tool> ${updaters})
-        set_tests_properties(fetch-local PROPERTIES SKIP_RETURN_CODE 77)
+        set_tests_properties(fetch-local PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "QU_REQUIRE=${QU_REQUIRE}")
     endif()
     if(QU_FETCH_NO_CERTIFICATE_CHECK) # it must say so, and not pretend to use a list of authorities
         # (a test with an expression passes with any exit code)

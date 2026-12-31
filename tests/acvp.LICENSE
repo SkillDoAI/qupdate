@@ -1,5 +1,6 @@
-The licence of tests/mldsa_acvp.txt, from https://github.com/usnistgov/ACVP-Server
-Changed by SkillDoAI, December 2026: only the ML-DSA-65 cases, one to a line.
+The licence of tests/mldsa_acvp.txt, tests/slhdsa_acvp.txt and tests/slhdsa_keys.txt, from
+https://github.com/usnistgov/ACVP-Server
+Changed by SkillDoAI, December 2026: only the ML-DSA-87 and SLH-DSA-SHA2-128s cases, one to a line.
 
 NIST-developed software is provided by NIST as a public service. You may use, copy, and distribute copies of the software in any medium, provided that you keep intact this entire notice. You may improve, modify, and create derivative works of the software or any portion of the software, and you may copy and distribute such modifications or works. Modified works should carry a notice stating that you changed the software and should note the date and nature of any such change. Please explicitly acknowledge the National Institute of Standards and Technology as the source of the software. 
 

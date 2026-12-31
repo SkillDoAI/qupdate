@@ -28,8 +28,8 @@ c=$PWD/guided-corpus
     seed p 0 <a.pub
     head -c 390 a.key | seed x 0
     "$tool" tosign --pub a.pub --release app 1.0 linux app
-    printf '0E\002\040%032d\002\041\000%032d' 1 2 | seed d 0
-    printf '0Y0\023\006\007\052\206\110\316\075\002\001\006\010\052\206\110\316\075\003\001\007\003\102\000\004%064d' 1 | seed a 0
+    printf '%07856d' 1 | seed d 0
+    printf '000\013\006\011\140\206\110\001\145\003\004\003\024\003\041\000%032d' 1 | seed a 0
     printf 'HTTP/1.1 206 OK\r\nContent-Range: bytes 5-9/10\r\nContent-Length: 5\r\nLocation: /x\r\n\r\n' | seed h 0
     printf 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n' | seed h 1
     printf '5;a=b\r\nhello\r\n0\r\nX: y\r\n\r\n' | seed c 0
@@ -38,5 +38,7 @@ c=$PWD/guided-corpus
     printf '\300\250\001\001' | seed i 0
     printf '\040\002\300\250\001\001aaaaaaaaaa' | seed i 1
 )
-"$fuzz" -max_total_time="$seconds" -max_len=20000 -timeout=10 -rss_limit_mb=2000 -fork="$jobs" \
+# libFuzzer's own parent process may leak a few bytes of its own; a leak of ours is still found
+echo "leak:fuzzer::FuzzWithFork" >"$GUIDED_DIR/leaks"
+LSAN_OPTIONS="suppressions=$GUIDED_DIR/leaks" "$fuzz" -max_total_time="$seconds" -max_len=40000 -timeout=10 -rss_limit_mb=2000 -fork="$jobs" \
     -artifact_prefix=guided-found/ guided-corpus

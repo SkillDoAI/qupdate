@@ -22,7 +22,7 @@ lib=$(dirname "$(find "$prefix" -name libqupdate.a)")
 nm -g --defined-only "$lib"/libqu*.a | sed -n 's/^[0-9a-f]* [A-Z] _*\(.*\)/\1/p' | sort -u >names
 [ "$(grep -c '^qu_' names)" -gt 100 ] || bad "no names found in the libraries"
 # (with a dot in it, it is one of the compiler's own: x86.get_pc_thunk.ax)
-grep -vE '^qu_(i|mbedtls|psa|mldsa)_|\.' names | while read -r name; do
+grep -vE '^qu_(i|mbedtls|psa|mldsa|slhdsa)_|\.' names | while read -r name; do
     grep -qE "\\b$name\\(" "$prefix"/include/*.h || echo "$name"
 done >stray
 [ ! -s stray ] || bad "neither in the headers nor marked as internal: $(cat stray)"
@@ -30,7 +30,7 @@ done >stray
 cat >required.c <<'C'
 #include <qupdate.h>
 #include <string.h>
-int main(void) { return strcmp(qu_required(), "p-256+ml-dsa-65") != 0; }
+int main(void) { return strcmp(qu_required(), "ml-dsa-87+slh-dsa-sha2-128s") != 0; }
 C
 crypto= # with QU_CRYPTO=openssl: the one it was built with
 if grep -q '^QU_CRYPTO:[A-Z]*=openssl$' "$cache"; then
@@ -57,10 +57,10 @@ for f in required.c check.c "$here/../examples/check_release.c"; do
     # shellcheck disable=SC2086 # CC may bring an option, and crypto be empty
     $cc -I"$prefix/include" "$f" "$lib/libqupdate.a" "$lib/libqu_mbedtls.a" $crypto -o "$(basename "$f" .c)"
 done
-./required || bad "qu_required() isn't p-256+ml-dsa-65"
+./required || bad "qu_required() isn't ml-dsa-87+slh-dsa-sha2-128s"
 
 echo "an archive" >app
-for kind in both p-256 ml-dsa-65; do
+for kind in both slh-dsa-sha2-128s ml-dsa-87; do
     only=
     [ $kind = both ] || only="--only $kind"
     # shellcheck disable=SC2086

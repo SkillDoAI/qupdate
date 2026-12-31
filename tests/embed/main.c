@@ -4,7 +4,7 @@
 #include <string.h>
 
 #ifndef REQUIRED
-#define REQUIRED "p-256+ml-dsa-65"
+#define REQUIRED "ml-dsa-87+slh-dsa-sha2-128s"
 #endif
 
 int main(void)

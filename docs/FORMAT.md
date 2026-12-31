@@ -6,8 +6,11 @@ Numbers are big-endian. `u16` and `u32` are unsigned. A reader refuses anything 
 
 | Kind | Name | Public part | Signature |
 |---|---|---|---|
-| 1 | `p-256` | 65 bytes: `04`, X, Y | ECDSA over SHA-256 of the content, DER, up to 72 bytes |
-| 2 | `ml-dsa-65` | 1952 bytes | ML-DSA-65 over the content itself, "pure", empty context, 3309 bytes |
+| 1 | | | was P-256, up to 0.2.0: given up, and never used again |
+| 2 | | | was ML-DSA-65, up to 0.2.0: likewise |
+| 3 | | | P-384, in no release: likewise |
+| 4 | `ml-dsa-87` | 2592 bytes | ML-DSA-87 over the content itself, "pure", empty context, 4627 bytes |
+| 5 | `slh-dsa-sha2-128s` | 32 bytes: PK.seed, PK.root | SLH-DSA-SHA2-128s over the content itself, "pure", empty context, 7856 bytes |
 | 0x7fff | | | reserved for tests, never in a release |
 
 A **part id** is the first 8 bytes of SHA-256 over the kind (`u16`) and the public part. It only says where
@@ -104,7 +107,7 @@ A public key file holds trusted keys with one key in them. A secret key file:
 | 12 | nonce |
 | `u32` | length of the public part |
 | | the public part, as in the public key file |
-| 32 each | encrypted, for each kind in the key: the P-256 number, the ML-DSA seed (a later kind may have another length, always the same for that kind) |
+| 32, 48 | encrypted, for each kind in the key: the ML-DSA seed; SK.seed, SK.prf and PK.seed of SLH-DSA (a later kind may have another length, always the same for that kind) |
 | 16 | tag |
 
 The encryption is AES-256-GCM. Its key is PBKDF2-HMAC-SHA256 of the pass phrase. Everything before the

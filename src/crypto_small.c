@@ -1,4 +1,4 @@
-/* crypto_small.c - crypto.h with mbedTLS (SHA-256, P-256) and mldsa-native (ML-DSA-65)
+/* crypto_small.c - crypto.h with mbedTLS (SHA-256), mldsa-native (ML-DSA-87) and slhdsa-c (SLH-DSA)
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -7,7 +7,6 @@
 #include "crypto_small.h"
 #include "sha256_x86.h"
 
-#include <mbedtls/ecdsa.h>
 #include <mbedtls/sha256.h>
 #ifndef QU_MBEDTLS_CONFIG_H
 #error "MBEDTLS_CONFIG_FILE is somebody else's"
@@ -46,53 +45,39 @@ static int add(mbedtls_sha256_context *c, const unsigned char *p, size_t n, int 
 }
 
 /* To ask takes time in a virtual machine: once for a hash, and not for a few bytes */
-static int has_fast(void)
-{
 #ifdef QU_SHA256_X86
-    return qu_x86_has_sha();
+#define HAS_FAST() qu_x86_has_sha()
 #else
-    return 0;
+#define HAS_FAST() 0
 #endif
-}
 
 int qu_i_sha256(const void *data, size_t n, unsigned char out[32])
 {
     mbedtls_sha256_context c;
     int failed;
     mbedtls_sha256_init(&c);
-    failed = mbedtls_sha256_starts(&c, 0) || add(&c, data, n, n >= 4096 && has_fast()) ||
+    failed = mbedtls_sha256_starts(&c, 0) || add(&c, data, n, n >= 4096 && HAS_FAST()) ||
              mbedtls_sha256_finish(&c, out);
     mbedtls_sha256_free(&c);
-    return failed ? -1 : 0;
+    return -failed; /* (0 or 1) */
 }
 
-int qu_i_p256(const unsigned char *pub, const unsigned char sha256[32], const unsigned char *sig,
-              size_t sig_n)
-{
-    mbedtls_ecdsa_context c;
-    int key, r = 0;
-    qu_i_nomem = 0;
-    mbedtls_ecdsa_init(&c);
-    key = mbedtls_ecp_group_load(&c.MBEDTLS_PRIVATE(grp), MBEDTLS_ECP_DP_SECP256R1);
-    if (!key)
-        key = mbedtls_ecp_point_read_binary(&c.MBEDTLS_PRIVATE(grp), &c.MBEDTLS_PRIVATE(Q), pub,
-                                            QU_P256_PUB);
-    if (!key)
-        key = mbedtls_ecp_check_pubkey(&c.MBEDTLS_PRIVATE(grp), &c.MBEDTLS_PRIVATE(Q));
-    if (!key)
-        r = !mbedtls_ecdsa_read_signature(&c, sha256, 32, sig, sig_n);
-    mbedtls_ecdsa_free(&c);
-    return key || qu_i_nomem ? -1 : r;
-}
-
-#ifdef QU_NEED_MLDSA65
-int qu_i_mldsa65(const unsigned char *pub, const void *content, size_t n,
-                 const unsigned char sig[QU_MLDSA65_SIG])
+#ifdef QU_NEED_MLDSA87
+int qu_i_mldsa87(const unsigned char *pub, const void *content, size_t n,
+                 const unsigned char sig[QU_MLDSA87_SIG])
 {
     int r;
     qu_i_nomem = 0;
     r = qu_mldsa_verify(sig, content, n, NULL, 0, pub);
     return qu_i_nomem ? -1 : r == 0;
+}
+#endif
+
+#ifdef QU_NEED_SLHDSA /* it takes no memory, so nothing can go wrong but the signature */
+int qu_i_slhdsa(const unsigned char *pub, const void *content, size_t n,
+                const unsigned char sig[QU_SLHDSA_SIG])
+{
+    return qu_slhdsa_verify(sig, QU_SLHDSA_SIG, content, n, NULL, 0, pub) == 0;
 }
 #endif
 
@@ -108,7 +93,7 @@ struct qu_hash *qu_hash_new(void)
     if (!h)
         return NULL;
     mbedtls_sha256_init(&h->c);
-    h->fast = has_fast();
+    h->fast = HAS_FAST();
     h->failed = mbedtls_sha256_starts(&h->c, 0);
     return h;
 }
@@ -127,5 +112,5 @@ int qu_hash_end(struct qu_hash *h, unsigned char sha256[32])
     failed = h->failed || mbedtls_sha256_finish(&h->c, sha256);
     mbedtls_sha256_free(&h->c);
     qu_i_free(h);
-    return failed ? -1 : 0;
+    return -failed; /* (0 or 1) */
 }

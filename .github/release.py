@@ -1,7 +1,7 @@
-"""release.py title TEXT | version | tag | stamp | notes ARCHIVE | self-test - versions from the commit subjects
+"""release.py title TEXT [BODY] | version | tag | stamp | notes ARCHIVE | self-test - versions from the commit subjects
 
-title: is TEXT a conventional commit (https://www.conventionalcommits.org)? stamp: writes the version after the
-last tag's into the header and the guides, and prints it; nothing if no fix or feat came since. tag: the last one. notes: the text of
+title: is TEXT a conventional commit (https://www.conventionalcommits.org), and does BODY, the text of a breaking one, say
+what its users have to do? stamp: writes the version after the last tag's into the header and the guide, and prints it; nothing if no fix or feat came since. tag: the last one. notes: the text of
 the release page. The release job in workflows/tests.yml runs them.
 
 SPDX-License-Identifier: MIT
@@ -13,7 +13,7 @@ import hashlib, os, re, subprocess, sys
 KINDS = "feat fix perf docs test build ci refactor style chore revert".split()
 SUBJECT = re.compile(r"(%s)(\([a-z0-9-]+\))?(!)?: (\S.*)" % "|".join(KINDS))
 REPO = "https://github.com/SkillDoAI/qupdate"
-GUIDES = "README.md", "skills/qupdate/SKILL.md"
+GUIDE = "skills/qupdate/SKILL.md"
 HEADER = "include/qupdate.h"
 
 
@@ -43,6 +43,11 @@ def breaks(subject, body):
     return bool(m and m[3]) or bool(re.search(r"^BREAKING[ -]CHANGE: ", body, re.M))
 
 
+def steps(body):  # what users have to do, from "BREAKING CHANGE: " to the next empty line
+    body = body.replace("\r\n", "\n")
+    return re.findall(r"^BREAKING[ -]CHANGE: (.*?)(?=\n[ \t]*\n|\Z)", body, re.M | re.S)
+
+
 def number(version):
     return tuple(map(int, version.split(".")))
 
@@ -67,7 +72,8 @@ def sections(log):
         where = {"feat": "New", "fix": "Fixed", "perf": "Faster"}.get(m and m[1], "Other changes")
         if breaks(subject, body):
             where = "Breaking"
-        parts[where].append("- " + (m[4] if m else subject))
+        text = [line and "  " + line for s in steps(body) for line in ["", *s.strip().split("\n")]]
+        parts[where].append("\n".join(["- " + (m[4] if m else subject), *text]))
     return parts
 
 
@@ -82,13 +88,14 @@ def stamp():
         text = re.sub(r"(define QU_VERSION_%s )\d+" % name, r"\g<1>" + n, text)
     with open(HEADER, "w") as f:
         f.write(text)
-    for name in GUIDES:
-        with open(name) as f:
-            text = f.read()
-        if text.count("GIT_TAG v...") != 1:
-            sys.exit("no GIT_TAG v... in " + name)
-        with open(name, "w") as f:
-            f.write(text.replace("GIT_TAG v...", "GIT_TAG v" + new))
+    with open(GUIDE) as f:
+        text = f.read()
+    for before in "GIT_TAG v", "--branch v":
+        if text.count(before + "...") != 1:
+            sys.exit("no %s... in %s" % (before, GUIDE))
+        text = text.replace(before + "...", before + new)
+    with open(GUIDE, "w") as f:
+        f.write(text)
     print(new)
 
 
@@ -135,18 +142,31 @@ def self_test():
         ("0.1.1", "0.2.0", [], None),
     ):
         assert after(version, header, log) == want, (version, header, log)
+    assert steps("a\r\n\r\nBREAKING CHANGE: b\r\nc\r\n\r\nd") == ["b\nc"] and not steps(
+        "a BREAKING CHANGE: b"
+    )
     parts = {
         k: v for k, v in sections([words, ("fix(a): b", ""), docs, ("perf!: c", "")]).items() if v
     }
-    assert parts == {"Breaking": ["- words", "- c"], "Fixed": ["- b"], "Other changes": ["- a"]}, (
-        parts
-    )
+    assert parts == {
+        "Breaking": ["- words\n\n  b", "- c"],
+        "Fixed": ["- b"],
+        "Other changes": ["- a"],
+    }, parts
 
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-if sys.argv[1:2] == ["title"] and len(sys.argv) == 3:
+if sys.argv[1:2] == ["title"] and len(sys.argv) in (3, 4):
     if not SUBJECT.fullmatch(sys.argv[2]):
         sys.exit('a title looks like "fix: what it mends", with one of: ' + ", ".join(KINDS))
+    if (
+        len(sys.argv) == 4
+        and breaks(sys.argv[2], sys.argv[3])
+        and not "".join(steps(sys.argv[3])).strip()
+    ):
+        sys.exit(
+            'a breaking change says in its text, after "BREAKING CHANGE: ", what its users have to do'
+        )
 elif sys.argv[1:] == ["version"]:
     print(current())
 elif sys.argv[1:] == ["tag"]:

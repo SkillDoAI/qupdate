@@ -9,17 +9,25 @@
 #include <stdio.h>
 
 /* What a signature must have, settled when the library is built (CMake: QU_REQUIRE) */
-#if defined QU_REQUIRE_P256_ONLY + defined QU_REQUIRE_MLDSA65_ONLY + defined QU_REQUIRE_BOTH > 1
-#error "QU_REQUIRE_BOTH, QU_REQUIRE_P256_ONLY or QU_REQUIRE_MLDSA65_ONLY: one of them"
-#elif defined QU_REQUIRE_P256_ONLY
-#define REQUIRED_PRODUCT QU_BIT_P256
-#define REQUIRED_TEXT "p-256"
-#elif defined QU_REQUIRE_MLDSA65_ONLY
-#define REQUIRED_PRODUCT QU_BIT_MLDSA65
-#define REQUIRED_TEXT "ml-dsa-65"
+#if defined QU_REQUIRE_SLHDSA_ONLY + defined QU_REQUIRE_MLDSA87_ONLY + defined QU_REQUIRE_BOTH > 1
+#error "QU_REQUIRE_BOTH, QU_REQUIRE_SLHDSA_ONLY or QU_REQUIRE_MLDSA87_ONLY: one of them"
+#elif defined QU_REQUIRE_P256_ONLY || defined QU_REQUIRE_MLDSA65_ONLY
+#error "QU_REQUIRE_P256_ONLY and QU_REQUIRE_MLDSA65_ONLY are gone since 0.3.0: docs/SIGNING.md"
+#elif defined QU_REQUIRE_BOTH && QU_REQUIRE_BOTH + 0 != 1
+#error "QU_REQUIRE_BOTH: define it as 1, or not at all"
+#elif defined QU_REQUIRE_SLHDSA_ONLY && QU_REQUIRE_SLHDSA_ONLY + 0 != 1
+#error "QU_REQUIRE_SLHDSA_ONLY: define it as 1, or not at all"
+#elif defined QU_REQUIRE_MLDSA87_ONLY && QU_REQUIRE_MLDSA87_ONLY + 0 != 1
+#error "QU_REQUIRE_MLDSA87_ONLY: define it as 1, or not at all"
+#elif defined QU_REQUIRE_SLHDSA_ONLY
+#define REQUIRED_PRODUCT QU_BIT_SLHDSA
+#define REQUIRED_TEXT "slh-dsa-sha2-128s"
+#elif defined QU_REQUIRE_MLDSA87_ONLY
+#define REQUIRED_PRODUCT QU_BIT_MLDSA87
+#define REQUIRED_TEXT "ml-dsa-87"
 #else
-#define REQUIRED_PRODUCT (QU_BIT_P256 | QU_BIT_MLDSA65)
-#define REQUIRED_TEXT "p-256+ml-dsa-65"
+#define REQUIRED_PRODUCT (QU_BIT_MLDSA87 | QU_BIT_SLHDSA)
+#define REQUIRED_TEXT "ml-dsa-87+slh-dsa-sha2-128s"
 #endif
 /* QU_TEST_KIND: the library of some later year, with one more kind that is required. Tests only. */
 #ifdef QU_TEST_KIND
@@ -29,51 +37,49 @@
 #endif
 /* The signing part knows every kind, whatever is required */
 #ifdef QU_ALL_KINDS
-#define KNOWN (REQUIRED | QU_BIT_P256 | QU_BIT_MLDSA65)
+#define KNOWN (REQUIRED | QU_BIT_MLDSA87 | QU_BIT_SLHDSA)
 #else
 #define KNOWN REQUIRED
 #endif
 
-#if KNOWN & QU_BIT_P256
-static int check_p256(const unsigned char *pub, const void *content, size_t n,
-                      const unsigned char sha256[32], const unsigned char *sig, size_t sig_n)
+#if KNOWN & QU_BIT_SLHDSA
+static int check_slhdsa(const unsigned char *pub, const void *content, size_t n,
+                        const unsigned char *sig, size_t sig_n)
 {
-    (void)content;
-    (void)n;
-    return qu_i_p256(pub, sha256, sig, sig_n);
+    (void)sig_n;
+    return qu_i_slhdsa(pub, content, n, sig);
 }
 #endif
-#if KNOWN & QU_BIT_MLDSA65
-static int check_mldsa65(const unsigned char *pub, const void *content, size_t n,
-                         const unsigned char sha256[32], const unsigned char *sig, size_t sig_n)
+#if KNOWN & QU_BIT_MLDSA87
+static int check_mldsa87(const unsigned char *pub, const void *content, size_t n,
+                         const unsigned char *sig, size_t sig_n)
 {
-    (void)sha256;
     (void)sig_n;
-    return qu_i_mldsa65(pub, content, n, sig);
+    return qu_i_mldsa87(pub, content, n, sig);
 }
 #endif
 #ifdef QU_TEST_KIND
 /* No signature at all: anyone can make it */
 static int check_test(const unsigned char *pub, const void *content, size_t n,
-                      const unsigned char sha256[32], const unsigned char *sig, size_t sig_n)
+                      const unsigned char *sig, size_t sig_n)
 {
     unsigned char both[64], want[32];
-    (void)content;
-    (void)n;
     memcpy(both, pub, 32);
-    memcpy(both + 32, sha256, 32);
-    return qu_i_sha256(both, 64, want) ? -1 : !memcmp(sig, want, sig_n);
+    if (qu_i_sha256(content, n, both + 32) || qu_i_sha256(both, 64, want))
+        return -1;
+    return !memcmp(sig, want, sig_n);
 }
 #endif
 
-/* In the order they are checked: the well-tried and quick one first */
+/* In the order they are checked: the quick one first */
 static const struct qu_kind KINDS[] = {
-#if KNOWN & QU_BIT_P256
-    {QU_KIND_P256, QU_BIT_P256, "p-256", QU_P256_PUB, 8, QU_P256_SIG_MAX, check_p256},
+#if KNOWN & QU_BIT_MLDSA87
+    {QU_KIND_MLDSA87, QU_BIT_MLDSA87, "ml-dsa-87", QU_MLDSA87_PUB, QU_MLDSA87_SIG, QU_MLDSA87_SIG,
+     check_mldsa87},
 #endif
-#if KNOWN & QU_BIT_MLDSA65
-    {QU_KIND_MLDSA65, QU_BIT_MLDSA65, "ml-dsa-65", QU_MLDSA65_PUB, QU_MLDSA65_SIG, QU_MLDSA65_SIG,
-     check_mldsa65},
+#if KNOWN & QU_BIT_SLHDSA
+    {QU_KIND_SLHDSA, QU_BIT_SLHDSA, "slh-dsa-sha2-128s", QU_SLHDSA_PUB, QU_SLHDSA_SIG,
+     QU_SLHDSA_SIG, check_slhdsa},
 #endif
 #ifdef QU_TEST_KIND
     {QU_KIND_TEST, QU_BIT_TEST, "test", 32, 32, 32, check_test},
@@ -124,7 +130,7 @@ const char *qu_required(void)
 
 int qu_i_part_id(unsigned kind, struct qu_span pub, unsigned char id[QU_ID_BYTES])
 {
-    unsigned char text[2 + QU_MLDSA65_PUB], h[32];
+    unsigned char text[2 + QU_MLDSA87_PUB], h[32];
     if (pub.n > sizeof text - 2)
         return -1;
     qu_i_put(text, kind, 2);
@@ -163,7 +169,7 @@ static int is_whole(const struct qu_records *key, unsigned required)
 
 /* All of it by one key: a part of another key's signature never fills in for a missing one */
 static int check_key(const struct qu_records *key, unsigned required, const void *content, size_t n,
-                     const unsigned char sha256[32], const struct qu_records *sig)
+                     const struct qu_records *sig)
 {
     const struct qu_record *part[KINDS_N], *got[KINDS_N];
     size_t i;
@@ -192,7 +198,7 @@ static int check_key(const struct qu_records *key, unsigned required, const void
             continue;
         if (got[i]->data.n < KINDS[i].sig_min || got[i]->data.n > KINDS[i].sig_max)
             return QU_BAD;
-        r = KINDS[i].check(part[i]->data.p, content, n, sha256, got[i]->data.p, got[i]->data.n);
+        r = KINDS[i].check(part[i]->data.p, content, n, got[i]->data.p, got[i]->data.n);
         if (r != 1)
             return r ? QU_CANNOT_CHECK : QU_BAD;
     }
@@ -206,7 +212,6 @@ int qu_i_check_kinds(unsigned required, const void *content, size_t content_n, c
     static const int weight[] = {4, 3, 1, 2};
     struct qu_records s;
     struct qu_keys k;
-    unsigned char sha256[32];
     size_t i;
     int j, best = QU_UNKNOWN_KEY, usable = 0;
     if (which)
@@ -215,14 +220,12 @@ int qu_i_check_kinds(unsigned required, const void *content, size_t content_n, c
         return QU_CANNOT_CHECK;
     if (!content || content_n > QU_CONTENT_MAX || qu_i_read_signature(sig, sig_n, &s))
         return QU_BAD;
-    if (qu_i_sha256(content, content_n, sha256))
-        return QU_CANNOT_CHECK;
     for (j = 0; j < k.n; j++) {
         int r;
         if (!is_whole(&k.key[j], required))
             continue;
         usable = 1;
-        r = check_key(&k.key[j], required, content, content_n, sha256, &s);
+        r = check_key(&k.key[j], required, content, content_n, &s);
         if (r == QU_GOOD && which)
             *which = j; /* both: the next one, which may do more (qu_rotation_ok) */
         if (weight[r] > weight[best])

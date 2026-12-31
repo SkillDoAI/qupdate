@@ -1,6 +1,6 @@
-/* fault_lib.h - fault.h for the library's own sources: the steps in mbedTLS, mldsa-native and the C
- * library that they rely on fail too, with "lib:" before their names. With QU_FAULT_OLD in the
- * environment getrandom never works, as with a Linux before 3.17. fault_test.py
+/* fault_lib.h - fault.h for the library's own sources: the steps in mbedTLS, mldsa-native, slhdsa-c
+ * and the C library that they rely on fail too, with "lib:" before their names. With QU_FAULT_OLD
+ * in the environment getrandom never works, as with a Linux before 3.17. fault_test.py
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -12,7 +12,6 @@
 #include "../src/crypto_small.h"
 #include <mbedtls/base64.h>
 #include <mbedtls/ctr_drbg.h>
-#include <mbedtls/ecdsa.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/pkcs5.h>
 #include <mbedtls/sha256.h>
@@ -60,14 +59,6 @@ __attribute__((format(printf, 3, 4))) static inline int fault_snprintf(char *s, 
 #undef mbedtls_sha256_finish
 #undef mbedtls_base64_encode
 #undef mbedtls_base64_decode
-#undef mbedtls_ecp_group_load
-#undef mbedtls_ecp_mul
-#undef mbedtls_ecp_check_pubkey
-#undef mbedtls_ecp_point_read_binary
-#undef mbedtls_ecp_point_write_binary
-#undef mbedtls_mpi_read_binary
-#undef mbedtls_ecdsa_write_signature
-#undef mbedtls_ecdsa_read_signature
 #undef mbedtls_gcm_setkey
 #undef mbedtls_gcm_crypt_and_tag
 #undef mbedtls_gcm_auth_decrypt
@@ -87,14 +78,6 @@ __attribute__((format(printf, 3, 4))) static inline int fault_snprintf(char *s, 
 #define mbedtls_sha256_finish(...) INNER(mbedtls_sha256_finish, __VA_ARGS__)
 #define mbedtls_base64_encode(...) INNER(mbedtls_base64_encode, __VA_ARGS__)
 #define mbedtls_base64_decode(...) INNER(mbedtls_base64_decode, __VA_ARGS__)
-#define mbedtls_ecp_group_load(...) INNER(mbedtls_ecp_group_load, __VA_ARGS__)
-#define mbedtls_ecp_mul(...) INNER(mbedtls_ecp_mul, __VA_ARGS__)
-#define mbedtls_ecp_check_pubkey(...) INNER(mbedtls_ecp_check_pubkey, __VA_ARGS__)
-#define mbedtls_ecp_point_read_binary(...) INNER(mbedtls_ecp_point_read_binary, __VA_ARGS__)
-#define mbedtls_ecp_point_write_binary(...) INNER(mbedtls_ecp_point_write_binary, __VA_ARGS__)
-#define mbedtls_mpi_read_binary(...) INNER(mbedtls_mpi_read_binary, __VA_ARGS__)
-#define mbedtls_ecdsa_write_signature(...) INNER(mbedtls_ecdsa_write_signature, __VA_ARGS__)
-#define mbedtls_ecdsa_read_signature(...) INNER(mbedtls_ecdsa_read_signature, __VA_ARGS__)
 #define mbedtls_gcm_setkey(...) INNER(mbedtls_gcm_setkey, __VA_ARGS__)
 #define mbedtls_gcm_crypt_and_tag(...) INNER(mbedtls_gcm_crypt_and_tag, __VA_ARGS__)
 #define mbedtls_gcm_auth_decrypt(...) INNER(mbedtls_gcm_auth_decrypt, __VA_ARGS__)
@@ -108,18 +91,16 @@ __attribute__((format(printf, 3, 4))) static inline int fault_snprintf(char *s, 
 #define qu_mldsa_keypair_internal(...) INNER(mldsa_keypair_internal, __VA_ARGS__)
 #define qu_mldsa_signature(...) INNER(mldsa_signature, __VA_ARGS__)
 #define qu_mldsa_verify(...) INNER(mldsa_verify, __VA_ARGS__)
+#define qu_slhdsa_sign(...) INNER(slhdsa_sign, __VA_ARGS__)
+/* (qu_slhdsa_verify takes no memory: that a signature doesn't fit is all it can say) */
 #ifdef QU_FAULT_OPENSSL
 #include <openssl/evp.h>
 #undef calloc
-#undef EVP_PKEY_CTX_set_signature_md
 #define calloc(...) FAULT("lib:calloc", NULL, (calloc)(__VA_ARGS__))
 #define EVP(name, bad, ...) FAULT("lib:" #name, bad, (name)(__VA_ARGS__))
 #define EVP_PKEY_CTX_new_from_name(...) EVP(EVP_PKEY_CTX_new_from_name, NULL, __VA_ARGS__)
-#define EVP_PKEY_CTX_new_from_pkey(...) EVP(EVP_PKEY_CTX_new_from_pkey, NULL, __VA_ARGS__)
-#define EVP_PKEY_CTX_set_signature_md(...) EVP(EVP_PKEY_CTX_set_signature_md, 0, __VA_ARGS__)
 #define EVP_PKEY_fromdata_init(...) EVP(EVP_PKEY_fromdata_init, 0, __VA_ARGS__)
 #define EVP_PKEY_fromdata(...) EVP(EVP_PKEY_fromdata, 0, __VA_ARGS__)
-#define EVP_PKEY_verify_init(...) EVP(EVP_PKEY_verify_init, 0, __VA_ARGS__)
 #define EVP_MD_CTX_new() FAULT("lib:EVP_MD_CTX_new", NULL, (EVP_MD_CTX_new)())
 #define EVP_DigestVerifyInit(...) EVP(EVP_DigestVerifyInit, 0, __VA_ARGS__)
 #define EVP_DigestInit_ex(...) EVP(EVP_DigestInit_ex, 0, __VA_ARGS__)

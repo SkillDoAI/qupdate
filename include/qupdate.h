@@ -73,9 +73,9 @@ enum qu_result {
 /** A short English phrase. */
 const char *qu_result_text(int result);
 
-/** What qu_check requires, as the library was built: "p-256+ml-dsa-65", "ml-dsa-65" or "p-256". The
- * first part of a larger project that adds the library settles it for all of them, so a program
- * that relies on one of these should compare. */
+/** What qu_check requires, as the library was built: "ml-dsa-87+slh-dsa-sha2-128s",
+ * "ml-dsa-87" or "slh-dsa-sha2-128s". The first part of a larger project that adds the library
+ * settles it for all of them, so a program that relies on one of these should compare. */
 const char *qu_required(void);
 
 /** Checks sig over content. Every required kind of signature must be there, good, and by the same

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 SkillDoAI
 """coverage.py LINES BRANCHES WHOLE BUILD... -- how much of our own code did the tests in these build folders
-run? (Not of mbedTLS and mldsa-native.) The programs there were built for it by `make coverage`, and
+run? (Not of mbedTLS, mldsa-native and slhdsa-c.) The programs there were built for it by `make coverage`, and
 left what they saw in BUILD/runs since BUILD/begin was written. Prints the lines nobody came by, the
 lines with a way not taken, and the shares: of all together, and of each crypto library and policy by
 its own test_check alone. WHOLE is what Codecov shows: lines with every
@@ -160,7 +160,7 @@ row("all", *total)
 print("\nby test_check alone")
 thin = []
 for library in "small", "openssl":
-    for policy in "", "_p256", "_mldsa65":
+    for policy in "", "_slhdsa", "_mldsa87":
         test = "test_check_" + library + policy
         path = os.path.abspath(builds[0] + "/tests/" + test)
         if not os.path.exists(path):

@@ -9,10 +9,16 @@ A small C library and two programs for software that updates itself.
 It brings and it checks. Where a file may come from, what it replaces and whether it is installed at all is up to
 your program.
 
-A release is signed twice: with ECDSA P-256, which is well tried, and with ML-DSA-65 (FIPS 204), which
-holds up against a quantum computer. Both must be good, and by the same key. Your program never says so
+A release is signed twice: with ML-DSA-87 (FIPS 204) and with SLH-DSA-SHA2-128s (FIPS 205), both NIST standards
+that hold up against a quantum computer. Both must be good, and by the same key. Your program never says so
 itself: it hands over the content, the signature and its trusted keys, and gets an answer. If the kinds
 of signature change one day, the library changes and your program doesn't (unless it compares `qu_required()`).
+
+Why these two: on 30 December 2026 NSA, NIST, CISA and others
+[asked for a quick move](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4687735/usg-follow-up-joint-statement-on-post-quantum-cryptography/)
+from P-256, Ed25519 and other elliptic curves to post-quantum signatures. ML-DSA is NIST's general one, and rests on
+lattices, a fairly young field. SLH-DSA rests on nothing but SHA-256 and stands beside it in case a flaw is found there.
+The price: a signature file is about 12.5 KB, and signing takes about half a second. Either kind can also be had alone.
 
 ## Quick start
 
@@ -74,10 +80,8 @@ And all of `CMakeLists.txt`:
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(teapot C)
-include(FetchContent)
 set(QU_BUILD_FETCH ON) # only for downloads, step 5
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v...) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
-FetchContent_MakeAvailable(qupdate)
+add_subdirectory(../qupdate qupdate) # from step 1: the program that signs and the library that checks are of one version
 add_executable(teapot teapot.c)
 target_link_libraries(teapot PRIVATE qupdate_fetch) # without downloads: qupdate::qupdate
 ```
@@ -154,7 +158,8 @@ A graphics card can't help: each step of SHA-256 needs the one before.
 
 ## Using it
 
-With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.cmake) works the same way):
+With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.cmake) works the same way). Build the
+program that signs from the same release: before 1.0.0 another version may sign in a way that this one refuses.
 
 ```cmake
 include(FetchContent)
@@ -173,24 +178,29 @@ a project use this library, the first one to add it settles that for all; `qu_re
 
 | Option | Default | |
 |---|---|---|
-| `QU_REQUIRE` | `p-256+ml-dsa-65` | what a signature must have; also `ml-dsa-65` or `p-256` alone |
-| `QU_CRYPTO` | `small` | `small`: mbedTLS and mldsa-native, built in. `openssl`: yours, 3.5 or later; 3.0 will do to check `p-256` alone, without the tool |
+| `QU_REQUIRE` | `ml-dsa-87+slh-dsa-sha2-128s` | what a signature must have; also `ml-dsa-87` or `slh-dsa-sha2-128s` alone |
+| `QU_CRYPTO` | `small` | `small`: mbedTLS, mldsa-native and slhdsa-c, built in. `openssl`: checking with yours, 3.5 or later |
 | `QU_BUILD_TOOL` | on by itself, off in your project | `qupdate` and the signing library |
 | `QU_BUILD_FETCH` | off | `qupdate-fetch` and the download library |
-| `QU_MBEDTLS_DIR`, `QU_MLDSA_DIR` | | unpacked sources of these; otherwise they are downloaded and checked against a hash |
+| `QU_MBEDTLS_DIR`, `QU_MLDSA_DIR`, `QU_SLHDSA_DIR` | | unpacked sources of these; otherwise they are downloaded and checked against a hash |
 | `QU_FETCH_NO_CERTIFICATE_CHECK` | off | **insecure**, see below |
 
 What is required is settled when the library is built. Nothing that comes from a server can change it.
 
 To copy files instead, the check with OpenSSL is `include/qupdate.h` and `src/blob.h`, `check.c`,
-`crypto.h`, `crypto_openssl.c`; for `qu_release_open` also `release_file.h` and `release_file.c`. For one kind of signature only, define `QU_REQUIRE_MLDSA65_ONLY` or
-`QU_REQUIRE_P256_ONLY` for all of them. Everything is C11 with a plain C interface that C++ can include.
+`crypto.h`, `crypto_openssl.c`; for `qu_release_open` also `release_file.h` and `release_file.c`. For one kind of signature only, define `QU_REQUIRE_MLDSA87_ONLY` or
+`QU_REQUIRE_SLHDSA_ONLY` as 1 for all of them. Everything is C11 with a plain C interface that C++ can include.
 
 After `make install`, without CMake: `cc teapot.c -lqupdate -lqu_mbedtls`; built with `QU_CRYPTO=openssl`, `-lcrypto`
 too. For the downloader, `-lqupdate_fetch` before them.
 
 Set a build type in your project (`-DCMAKE_BUILD_TYPE=Release`): without one CMake lets the compiler optimise nothing,
 and checking takes several times as long.
+
+slhdsa-c is young: its authors have made no release yet and don't recommend it for production. This library takes one
+fixed commit of it, asks for the ML-DSA signature as well, and tests it against NIST's vectors and OpenSSL. Who would
+rather not have it in a program builds that with `QU_CRYPTO=openssl`, or requires `ml-dsa-87` alone; either way without
+the signing part, which makes both kinds and so always has it (`QU_BUILD_TOOL`, off in your project).
 
 ### Platforms
 
@@ -205,7 +215,7 @@ and checking takes several times as long.
 No outside auditor has looked at it. The tests, the fuzzing and the reviews so far are the project's own, the reviews
 by AI models. What was run:
 
-- NIST's test vectors for ML-DSA-65, and signatures made and checked with OpenSSL
+- NIST's test vectors for ML-DSA-87 and SLH-DSA-SHA2-128s, and signatures made and checked with OpenSSL
 - each build mode, with both crypto libraries; each memory allocation while checking failing once
   ([what else is made to fail](SECURITY.md))
 - SHA-256 with the processor's instructions against mbedTLS without them, in every length and division
@@ -215,12 +225,13 @@ by AI models. What was run:
 - `make test`, so all but the guided fuzzing and the hostile servers, again under the address and undefined-behaviour
   checkers
 
-Pull requests and `main` are tested on Linux (x86-64, 32-bit x86, arm64), macOS (arm64) and Windows (x86-64); on Linux
-x86-64 under the checkers and against the hostile servers too. The guided fuzzing is run by hand, on arm64. Not run yet: the key services of
+The workflow for GitHub Actions tests on Linux (x86-64, 32-bit x86, arm64), macOS (arm64) and Windows (x86-64). It is
+switched off for now: since 0.2.0 each change is tested by hand on Linux (x86-64, arm64) and macOS (arm64), under the
+checkers and against the hostile servers too, and not on Windows or 32-bit x86. The guided fuzzing is run on arm64. Not run yet: the key services of
 AWS and Google, and the example release job.
 [SECURITY.md](SECURITY.md) has what it protects against and what it doesn't.
 
-`make format` puts the code in one style (clang-format, ruff, shfmt); pull requests and `main` are checked for it.
+`make format` puts the code in one style (clang-format, ruff, shfmt); `make format-check` says whether it is.
 
 To build: CMake 3.18 and a C11 compiler; on Linux glibc 2.25 or musl 1.1.20, or later (for `getrandom`). To run: nothing else; `qupdate` needs no OpenSSL.
 

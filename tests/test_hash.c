@@ -54,7 +54,7 @@ static void same(const unsigned char *p, size_t n, int fast)
 
 static int speed(void)
 {
-    for (int fast = 0; fast <= has_fast(); fast++) {
+    for (int fast = 0; fast <= HAS_FAST(); fast++) {
         unsigned char out[32];
         const clock_t begin = clock();
         clock_t end;
@@ -73,7 +73,7 @@ static int speed(void)
 
 int main(int argc, char **argv)
 {
-    const int fast = has_fast();
+    const int fast = HAS_FAST();
     static const uint64_t before[] = {0, (1ull << 32) - 64, (1ull << 32) - 4096, (7ull << 32) - 64};
     size_t i;
     for (i = 0; i < sizeof data; i++)

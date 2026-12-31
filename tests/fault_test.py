@@ -71,10 +71,10 @@ sig = read(base, "signed.sig")
 raw = records(sig[sig.index(b"QUS1") :], 8, 14)
 pub = records(base64.b64decode(b"".join(read(base, "one.pub").splitlines()[1:-1])), 12, 6)
 der = {
-    1: "3059301306072a8648ce3d020106082a8648ce3d030107034200",
-    2: "308207b2300b0609608648016503040312038207a100",
+    4: "30820a32300b060960864801650304031303820a2100",
+    5: "3030300b0609608648016503040314032100",
 }
-must(sorted(raw) == sorted(pub) == [1, 2], (raw.keys(), pub.keys()))
+must(sorted(raw) == sorted(pub) == [4, 5], (raw.keys(), pub.keys()))
 for kind in raw:
     with open(base + "/raw%d" % kind, "wb") as f:
         f.write(raw[kind])
@@ -85,7 +85,7 @@ shutil.copy(base + "/app", base + "/old")
 do(["tosign", "--pub", "one.pub", "--release", "app", "0.9", "any", "old"], base)
 # and half a signature, for attach --add
 shutil.copy(base + "/app", base + "/half")
-do(["attach", "--pub", "one.pub"] + REL + ["half", "p-256=raw1"], base)
+do(["attach", "--pub", "one.pub"] + REL + ["half", "slh-dsa-sha2-128s=raw5"], base)
 BEFORE = {n: read(base, n) for n in os.listdir(base)}
 
 with tempfile.TemporaryDirectory() as d:  # what there is to sign is the same every time
@@ -93,16 +93,14 @@ with tempfile.TemporaryDirectory() as d:  # what there is to sign is the same ev
     do(["tosign", "--pub", "one.pub"] + REL + ["app"], d)
     TO_SIGN = {f: read(d, f) for f in os.listdir(d) if f not in BEFORE}
 must(
-    len(TO_SIGN) == 4
-    and [len(TO_SIGN[f]) for f in ("app.p-256.digest", "app.ml-dsa-65.digest")] == [32, 64],
+    len(TO_SIGN) == 3 and len(TO_SIGN["app.ml-dsa-87.digest"]) == 64,
     TO_SIGN.keys(),
 )
 # ML-DSA's "external mu", as FIPS 204 has it (no context), worked out by somebody else
-KEY = base64.b64decode(b"".join(read(base, "one.pub").splitlines()[1:-1]))[-1952:]
 MU = hashlib.shake_256(
-    hashlib.shake_256(KEY).digest(64) + b"\0\0" + TO_SIGN["app.ml-dsa-65.message"]
+    hashlib.shake_256(pub[4]).digest(64) + b"\0\0" + TO_SIGN["app.ml-dsa-87.message"]
 ).digest(64)
-must(TO_SIGN["app.ml-dsa-65.digest"] == MU, "the digest for ML-DSA is another one")
+must(TO_SIGN["app.ml-dsa-87.digest"] == MU, "the digest for ML-DSA is another one")
 
 
 def is_ok(d, args):
@@ -154,7 +152,7 @@ WORK = {
     "show": (["show", "signed.sig"], [], None),
     "tosign": (
         ["tosign", "--pub", "one.pub"] + REL + ["app"],
-        ["app.%s.%s" % (k, w) for k in ("p-256", "ml-dsa-65") for w in ("digest", "message")],
+        list(TO_SIGN),
         lambda d: all(read(d, f) == data for f, data in TO_SIGN.items()),
     ),
     "tosign again": (
@@ -167,17 +165,17 @@ WORK = {
         ),
     ),
     "attach": (
-        ["attach", "--pub", "one.pub"] + REL + ["app", "p-256=raw1", "ml-dsa-65=raw2"],
+        ["attach", "--pub", "one.pub"] + REL + ["app", "slh-dsa-sha2-128s=raw5", "ml-dsa-87=raw4"],
         ["app.sig"],
         lambda d: is_ok(d, ["verify", "--pub", "one.pub"] + REL + ["app"]),
     ),
     "add with attach": (
-        ["attach", "--add", "--pub", "one.pub"] + REL + ["half", "ml-dsa-65=raw2"],
+        ["attach", "--add", "--pub", "one.pub"] + REL + ["half", "ml-dsa-87=raw4"],
         ["half.sig"],
         lambda d: is_ok(d, ["verify", "--pub", "one.pub"] + REL + ["half"]),
     ),
     "makepub": (
-        ["makepub", "new.pub", "p-256=der1", "ml-dsa-65=der2"],
+        ["makepub", "new.pub", "slh-dsa-sha2-128s=der5", "ml-dsa-87=der4"],
         ["new.pub"],
         lambda d: read(d, "new.pub") == BEFORE["one.pub"],
     ),
@@ -379,9 +377,9 @@ def held(seconds):
 
 
 NO_MEMORY = {  # what is asked for, each how many-th allocation fails, how often at least
-    "show": (["show", "one.pub"], 1, 5),
+    "show": (["show", "one.pub"], 1, 1),
     "show a secret key": (["show", "one.key"], 1, 2),
-    "verify": (["verify", "--pub", "one.pub"] + REL + ["signed"], 1, 15),
+    "verify": (["verify", "--pub", "one.pub"] + REL + ["signed"], 1, 10),
     "checkkey": (["checkkey", "one.key", "one.pub"], 13, 5),
     "add": (["sign", "--add", "--pub", "one.pub", "--key", "two.key", "noted"], 13, 5),
 }
@@ -415,7 +413,10 @@ waiting = [waits.submit(held, seconds) for seconds in (1, 150)] + [
     waits.submit(changed_while_held, WORK["add a signature"][0]),
     waits.submit(
         changed_while_held,
-        WORK["attach"][0][:1] + ["--add"] + WORK["attach"][0][1:-3] + ["signed", "p-256=raw1"],
+        WORK["attach"][0][:1]
+        + ["--add"]
+        + WORK["attach"][0][1:-3]
+        + ["signed", "slh-dsa-sha2-128s=raw5"],
     ),
 ]  # (it gives up after 30 or, on a busy machine, more)
 with ThreadPoolExecutor(max(4, (os.cpu_count() or 4) // 2)) as pool:

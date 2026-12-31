@@ -42,6 +42,7 @@ jobs:
           - {name: gcc x64, on: ubuntu-24.04, cc: gcc, make: test}
           - {name: gcc arm64, on: ubuntu-24.04-arm, cc: gcc, make: test}
           - {name: clang checkers x64, on: ubuntu-24.04, cc: clang, make: sanitize, options: -DCMAKE_C_EXTENSIONS=OFF}
+          - {name: ML-DSA-87 alone, on: ubuntu-24.04, cc: gcc, make: test, alone: true, options: -DQU_REQUIRE=ml-dsa-87}
           - {name: gcc 32-bit, on: ubuntu-24.04, cc: gcc -m32, make: test, more: gcc-multilib}
     name: ${{ matrix.name }}
     steps:
@@ -69,11 +70,11 @@ jobs:
           QU_PASSPHRASE="a pass phrase for tests" build*/qupdate newkey /tmp/bare; r=$?
           mv /dev/urandom.off /dev/urandom; exit $r
       - name: Are both signatures and certificates required, as installed?
-        if: matrix.make == 'test'
+        if: matrix.make == 'test' && !matrix.alone
         run: make policy
         env: {CC: "${{ matrix.cc }}"}
       - name: And with OpenSSL?
-        if: matrix.make == 'test' && !matrix.more
+        if: matrix.make == 'test' && !matrix.more && !matrix.alone
         run: make policy BUILD=build-openssl OPTIONS="-DQU_CRYPTO=openssl -DQU_BUILD_TESTS=OFF"
         env: {CC: "${{ matrix.cc }}"}
       - name: Are the protections in the program?
@@ -143,7 +144,7 @@ jobs:
         run: |
           find build -name 'qu*.lib' -print0 | xargs -0 nm -g --defined-only >names
           [ "$(grep -c ' [A-Z] qu_mbedtls_' names)" -gt 100 ]
-          ! grep -E ' [A-Z] _*(mbedtls|psa|mld|PQCP)' names
+          ! grep -E ' [A-Z] _*(mbedtls|psa|mld|PQCP|slh|sha2)' names
         shell: bash
         if: ${{ !cancelled() }}
       - run: sh tests/large_test.sh "$PWD/build/Release/qupdate.exe" "$PWD/build/examples/Release/check_release.exe"

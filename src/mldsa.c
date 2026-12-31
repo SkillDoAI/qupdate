@@ -15,7 +15,7 @@ int qu_mldsa_mu(uint8_t mu[64], const uint8_t *pub, const uint8_t *content, size
     uint8_t *m = n > SIZE_MAX - 66 ? NULL : qu_i_calloc(1, 66 + n);
     if (!m)
         return -1;
-    qu_mldsa_shake256(m, 64, pub, 1952);
+    qu_mldsa_shake256(m, 64, pub, 2592);
     if (n)
         memcpy(m + 66, content, n);
     qu_mldsa_shake256(mu, 64, m, 66 + n);

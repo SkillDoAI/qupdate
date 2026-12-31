@@ -15,18 +15,24 @@ A pull request becomes one commit on `main` with the request's title, written as
 | `fix: ...` | 0.1.1 → 0.1.2 | 1.2.3 → 1.2.4 |
 | `perf:` `docs:` `test:` `build:` `ci:` `refactor:` `style:` `chore:` `revert:` | no release | no release |
 
+The text of the request becomes the text of the commit. For a change that breaks something it has a paragraph that begins
+with `BREAKING CHANGE: ` and says what users have to do; the release notes take it from there.
+
 A place may follow: `fix(fetch): ...`. 1.0.0 comes only by hand: a
 version in the header of `main` that is higher than the last release is taken as it is, unless the titles ask for more.
 
 ## A release
 
-There is nothing to do. After a `fix` or a `feat`, once the tests on `main` are green, the workflow finds the next version,
-writes it into the header and the guides, builds the archive, tries it, and publishes it with a tag. That commit is
-the tag's alone, so on `main` the header's version is old and the guides say `v...`.
+GitHub Actions is switched off for now, so nothing of what follows here and under "Tests" happens by itself: whoever
+merges runs the same steps by hand, the title check and the tests before the merge, and the release job's after it.
+
+With Actions on there is nothing to do. After a `fix` or a `feat`, once the tests on `main` are green, the workflow finds the next version,
+writes it into the header and the guide for coding agents, builds the archive, tries it, and publishes it with a tag. That commit is
+the tag's alone, so on `main` the header's version is old and that guide says `v...`.
 
 ## Tests
 
-`main` takes a pull request only with a title as above and with enough of the code run by the tests: `make coverage`
+With Actions on, `main` takes a pull request only with a title as above and with enough of the code run by the tests: `make coverage`
 with the numbers in `.github/workflows/tests.yml`, which only go up.
 
 ## Who can publish

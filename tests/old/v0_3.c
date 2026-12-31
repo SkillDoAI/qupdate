@@ -1,11 +1,12 @@
-/* v0_1.c GOLDEN - a program written for version 0.1, with everything that its headers have. It has
+/* v0_3.c GOLDEN - a program written for version 0.3, with everything that its headers have. It has
  * to compile and work with every later version that promises so (docs/COMPATIBILITY.md).
  *
- * Don't edit it once 0.1.0 is released. If it no longer compiles or passes, a program out there
+ * Don't edit it once 0.3.0 is released. If it no longer compiles or passes, a program out there
  * doesn't either. A MAJOR version that breaks it on purpose retires it. What is new gets a file of
  * its own, with the next version.
  *
- * 0.2.0 took .any_port away: any port is taken now.
+ * 0.3.0 has ML-DSA-87 and SLH-DSA instead of P-256 and ML-DSA-65: programs written for 0.1 and 0.2
+ * that name those no longer work.
  *
  * SPDX-License-Identifier: MIT
  * Copyright (c) 2026 SkillDoAI
@@ -113,7 +114,7 @@ static size_t load(const char *dir, const char *name, unsigned char *b, size_t c
     return n;
 }
 
-/* What version 0.1 wrote: signed files, trusted keys, key files */
+/* What version 0.3 wrote: signed files, trusted keys, key files */
 static void files(const char *dir)
 {
     static unsigned char content[1000], sig[QU_RELEASE_MAX], keys[QU_KEYS_MAX];
@@ -168,10 +169,9 @@ static void new_ones(void)
     static const char data[] = "a download";
     static char secret[QU_KEY_FILE_MAX], pub[QU_KEY_FILE_MAX], copy[QU_KEY_FILE_MAX];
     static unsigned char keys[QU_KEYS_MAX], file[QU_RELEASE_MAX], out[QU_TO_SIGN_MAX];
-    static const unsigned char spki_head[] = {0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48,
-                                              0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48,
-                                              0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00};
-    unsigned char spki[sizeof spki_head + 65];
+    static const unsigned char spki_head[] = {0x30, 0x30, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48,
+                                              0x01, 0x65, 0x03, 0x04, 0x03, 0x14, 0x03, 0x21, 0x00};
+    unsigned char spki[sizeof spki_head + 32];
     struct qu_release r = {.product = "teapot", .version = "1.4", .platform = "any"};
     struct qu_key *key = NULL;
     struct qu_hash *h = hash_new();
@@ -195,25 +195,27 @@ static void new_ones(void)
     OK(r.size == sizeof data && release_matches(&r, data, sizeof data) == 1);
     /* the kinds there were, by name */
     for (i = 0; kind_name(i); i++)
-        kinds += !strcmp(kind_name(i), "p-256") || !strcmp(kind_name(i), "ml-dsa-65");
+        kinds += !strcmp(kind_name(i), "slh-dsa-sha2-128s") || !strcmp(kind_name(i), "ml-dsa-87");
     OK(kinds == 2);
-    OK(to_sign(pub, strlen(pub), "p-256", 1, data, sizeof data, out, &out_n) == 0 && out_n == 32);
+    OK(to_sign(pub, strlen(pub), "slh-dsa-sha2-128s", 0, data, sizeof data, out, &out_n) == 0 &&
+       out_n == sizeof data);
     out_n = sizeof out;
-    OK(to_sign(pub, strlen(pub), "ml-dsa-65", 1, data, sizeof data, out, &out_n) == 0);
+    OK(to_sign(pub, strlen(pub), "ml-dsa-87", 1, data, sizeof data, out, &out_n) == 0);
     OK(out_n == 64);
-    /* a key service's: the public part as SubjectPublicKeyInfo, and a DER signature. Where both are
-     * in the library's own files: docs/FORMAT.md */
+    /* a key service's: the public part as SubjectPublicKeyInfo, and a plain signature. Where both
+     * are in the library's own files: docs/FORMAT.md */
     memcpy(spki, spki_head, sizeof spki_head);
-    memcpy(spki + sizeof spki_head, keys + 18, 65);
-    OK(public_add(copy, "p-256", spki, sizeof spki) == 0);
+    memcpy(spki + sizeof spki_head, keys + 2616, 32);
+    OK(public_add(copy, "slh-dsa-sha2-128s", spki, sizeof spki) == 0);
     sig_n = 0;
     OK(key_sign(key, data, sizeof data, file, &sig_n) == 0);
-    memcpy(out, file + 22, file[21]);
+    memcpy(out, file + 4663, 7856);
     sig_n = 0;
-    OK(attach(copy, strlen(copy), "p-256", out, file[21], data, sizeof data, file, &sig_n) == 0);
-    OK(key_new("p-256+ml-dsa-65", PASS, strlen(PASS), secret, pub) == 0);
+    OK(attach(copy, strlen(copy), "slh-dsa-sha2-128s", out, 7856, data, sizeof data, file,
+              &sig_n) == 0);
+    OK(key_new("ml-dsa-87+slh-dsa-sha2-128s", PASS, strlen(PASS), secret, pub) == 0);
     sig_n = 0;
-    OK(attach(pub, strlen(pub), "ml-dsa-65", out, 64, data, sizeof data, file, &sig_n) != 0);
+    OK(attach(pub, strlen(pub), "ml-dsa-87", out, 64, data, sizeof data, file, &sig_n) != 0);
     OK(public_add(copy, "no such kind", out, 64) == QU_SIGN_KIND);
     key_close(key);
 }
@@ -240,7 +242,7 @@ static const char *(*const fetch_result_text)(int) = qu_fetch_result_text;
 static void download(void)
 {
     const char *url = "http://localhost/not-https";
-    struct qu_fetch_options o = {.file = "old_v0_1.out",
+    struct qu_fetch_options o = {.file = "old_v0_3.out",
                                  .max_bytes = 1,
                                  .resume = 0,
                                  .seconds = 1,
@@ -264,7 +266,7 @@ int main(int argc, char **argv)
         return 2;
     OK(strlen(version()) >= 5 && strlen(QU_VERSION) >= 5);
     OK(!strcmp(result_text(QU_GOOD), "good") && *sign_error_text(QU_SIGN_PASS));
-    OK(strstr(required(), "p-256") || strstr(required(), "ml-dsa-65"));
+    OK(strstr(required(), "slh-dsa-sha2-128s") || strstr(required(), "ml-dsa-87"));
     files(argv[1]);
     new_ones();
 #ifdef WITH_FETCH
