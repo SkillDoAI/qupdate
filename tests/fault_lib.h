@@ -92,7 +92,7 @@ __attribute__((format(printf, 3, 4))) static inline int fault_snprintf(char *s, 
 #define qu_mldsa_signature(...) INNER(mldsa_signature, __VA_ARGS__)
 #define qu_mldsa_verify(...) INNER(mldsa_verify, __VA_ARGS__)
 #define qu_slhdsa_sign(...) INNER(slhdsa_sign, __VA_ARGS__)
-#define qu_slhdsa_verify(...) INNER(slhdsa_verify, __VA_ARGS__)
+/* (qu_slhdsa_verify takes no memory: that a signature doesn't fit is all it can say) */
 #ifdef QU_FAULT_OPENSSL
 #include <openssl/evp.h>
 #undef calloc
