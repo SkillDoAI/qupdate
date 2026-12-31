@@ -45,21 +45,18 @@ static int add(mbedtls_sha256_context *c, const unsigned char *p, size_t n, int 
 }
 
 /* To ask takes time in a virtual machine: once for a hash, and not for a few bytes */
-static int has_fast(void)
-{
 #ifdef QU_SHA256_X86
-    return qu_x86_has_sha();
+#define HAS_FAST() qu_x86_has_sha()
 #else
-    return 0;
+#define HAS_FAST() 0
 #endif
-}
 
 int qu_i_sha256(const void *data, size_t n, unsigned char out[32])
 {
     mbedtls_sha256_context c;
     int failed;
     mbedtls_sha256_init(&c);
-    failed = mbedtls_sha256_starts(&c, 0) || add(&c, data, n, n >= 4096 && has_fast()) ||
+    failed = mbedtls_sha256_starts(&c, 0) || add(&c, data, n, n >= 4096 && HAS_FAST()) ||
              mbedtls_sha256_finish(&c, out);
     mbedtls_sha256_free(&c);
     return failed ? -1 : 0;
@@ -96,7 +93,7 @@ struct qu_hash *qu_hash_new(void)
     if (!h)
         return NULL;
     mbedtls_sha256_init(&h->c);
-    h->fast = has_fast();
+    h->fast = HAS_FAST();
     h->failed = mbedtls_sha256_starts(&h->c, 0);
     return h;
 }

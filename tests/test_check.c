@@ -772,6 +772,15 @@ static void test_release(void)
         qu_hash_add(h, data + 5, sizeof data - 5);
         EQ(qu_hash_end(h, x), 0);
         CHECK(!qu_i_sha256(data, sizeof data, y) && !memcmp(x, y, 32));
+        { /* and a long one, which may take the processor's own instructions */
+            static unsigned char many[9000];
+            memset(many, 7, sizeof many);
+            h = qu_hash_new();
+            for (size_t at = 0; at < sizeof many; at += 9)
+                qu_hash_add(h, many + at, 9);
+            EQ(qu_hash_end(h, x), 0);
+            CHECK(!qu_i_sha256(many, sizeof many, y) && !memcmp(x, y, 32));
+        }
     }
 }
 
