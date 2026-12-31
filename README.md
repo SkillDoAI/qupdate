@@ -226,8 +226,9 @@ by AI models. What was run:
   checkers
 
 GitHub Actions tests each pull request, and `main` before a release, on Linux (x86-64, 32-bit x86, arm64), macOS (arm64)
-and Windows (x86-64); on Linux x86-64 also under the checkers and against the hostile servers. The guided fuzzing is run
-by hand, on arm64. Not run yet: the key services of AWS and Google, and the example release job.
+and Windows (x86-64); on Linux x86-64 also under the checkers and against the hostile servers. Only when
+GitHub has no Mac free does a release go out without the tests on macOS. The guided fuzzing is run by hand, on arm64. Not
+run yet: the key services of AWS and Google, and the example release job.
 [SECURITY.md](SECURITY.md) has what it protects against and what it doesn't.
 
 `make format` puts the code in one style (clang-format, ruff, shfmt); `make format-check` says whether it is.
