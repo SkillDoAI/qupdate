@@ -159,6 +159,9 @@ qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f ml-dsa-87=ml
 
 `attach` checks each signature first and writes nothing if one doesn't fit.
 
+`attach` wants a signature's raw bytes, and `gcloud` writes those, though its manual says base64. If a service gives you
+base64 text, decode it first: `openssl base64 -d -A -in mldsa.b64 -out mldsa.sig`.
+
 `tosign` locks FILE, so that two runs on it wait for each other, and does nothing where that can't be had (some network
 disks). If it fails or is stopped, some of its files may be missing, but those of this key's kinds that are there are of one
 run. Go on only if its exit code is 0.
