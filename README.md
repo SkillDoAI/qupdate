@@ -80,10 +80,8 @@ And all of `CMakeLists.txt`:
 ```cmake
 cmake_minimum_required(VERSION 3.18)
 project(teapot C)
-include(FetchContent)
 set(QU_BUILD_FETCH ON) # only for downloads, step 5
-FetchContent_Declare(qupdate GIT_REPOSITORY https://github.com/SkillDoAI/qupdate GIT_TAG v...) # the newest: https://github.com/SkillDoAI/qupdate/releases/latest
-FetchContent_MakeAvailable(qupdate)
+add_subdirectory(../qupdate qupdate) # from step 1: the program that signs and the library that checks are of one version
 add_executable(teapot teapot.c)
 target_link_libraries(teapot PRIVATE qupdate_fetch) # without downloads: qupdate::qupdate
 ```
@@ -160,7 +158,8 @@ A graphics card can't help: each step of SHA-256 needs the one before.
 
 ## Using it
 
-With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.cmake) works the same way):
+With CMake, by a fixed version and hash ([CPM](https://github.com/cpm-cmake/CPM.cmake) works the same way). Build the
+program that signs from the same release: before 1.0.0 another version may sign in a way that this one refuses.
 
 ```cmake
 include(FetchContent)
@@ -200,7 +199,8 @@ and checking takes several times as long.
 
 slhdsa-c is young: its authors have made no release yet and don't recommend it for production. This library takes one
 fixed commit of it, asks for the ML-DSA signature as well, and tests it against NIST's vectors and OpenSSL. Who would
-rather not have it builds with `QU_CRYPTO=openssl` for checking, or requires `ml-dsa-87` alone.
+rather not have it in a program builds that with `QU_CRYPTO=openssl`, or requires `ml-dsa-87` alone; either way without
+the signing part, which makes both kinds and so always has it (`QU_BUILD_TOOL`, off in your project).
 
 ### Platforms
 
@@ -225,12 +225,13 @@ by AI models. What was run:
 - `make test`, so all but the guided fuzzing and the hostile servers, again under the address and undefined-behaviour
   checkers
 
-Pull requests and `main` are tested on Linux (x86-64, 32-bit x86, arm64), macOS (arm64) and Windows (x86-64); on Linux
-x86-64 under the checkers and against the hostile servers too. The guided fuzzing is run by hand, on arm64. Not run yet: the key services of
+The workflow for GitHub Actions tests on Linux (x86-64, 32-bit x86, arm64), macOS (arm64) and Windows (x86-64). It is
+switched off for now: since 0.2.0 each change is tested by hand on Linux (x86-64, arm64) and macOS (arm64), under the
+checkers and against the hostile servers too, and not on Windows or 32-bit x86. The guided fuzzing is run on arm64. Not run yet: the key services of
 AWS and Google, and the example release job.
 [SECURITY.md](SECURITY.md) has what it protects against and what it doesn't.
 
-`make format` puts the code in one style (clang-format, ruff, shfmt); pull requests and `main` are checked for it.
+`make format` puts the code in one style (clang-format, ruff, shfmt); `make format-check` says whether it is.
 
 To build: CMake 3.18 and a C11 compiler; on Linux glibc 2.25 or musl 1.1.20, or later (for `getrandom`). To run: nothing else; `qupdate` needs no OpenSSL.
 

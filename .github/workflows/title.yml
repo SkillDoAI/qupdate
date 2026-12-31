@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
-      - run: python3 .github/release.py title "$TITLE"
+      - run: python3 .github/release.py title "$TITLE" "$BODY"
         env: # never in the script itself: a title is text from anyone
           TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}

@@ -795,8 +795,11 @@ static void warn_kinds(const unsigned char *keys, size_t n)
                 have |= !strcmp(name_of(k.key[j].r[p].kind), qu_kind_name(i));
             if (!have)
                 fprintf(stderr,
-                        "qupdate: note: %s has no %s part: only for programs built not to"
+                        "qupdate: note: %s%s has no %s part: only for programs built not to"
                         " require it (QU_REQUIRE)\n",
+                        !o.keys ? ""
+                        : j     ? "the next key in "
+                                : "the key in use in ",
                         o.keys ? o.keys : o.pub[j], qu_kind_name(i));
         }
 }

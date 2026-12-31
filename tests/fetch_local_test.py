@@ -1011,10 +1011,15 @@ def update():
     run("the second has it", 0, ["/a.sig", "/b.sig", "/a", "/b"], two, "/a", "/b")
     bad = dict(two, **{"/a.sig": sig[:-1], "/a": changed})
     run("the first has a wrong one", 0, ["/a.sig", "/b.sig", "/a", "/b"], bad, "/a", "/b")
-    # a signature without one of the kinds can't be checked, and mustn't keep the next one out
+    # a signature without a kind that is required can't be checked, and mustn't keep the next one out
     at = sig.index(b"QUS1")
-    n = 14 + int.from_bytes(sig[at + 18 : at + 22], "big")
-    half = sig[:at] + b"QUS1" + (8 + n).to_bytes(4, "big") + sig[at + 8 : at + 8 + n]
+    n = 14 + int.from_bytes(
+        sig[at + 18 : at + 22], "big"
+    )  # ML-DSA's part; SLH-DSA's comes after it
+    part = sig[at + 8 : at + 8 + n]
+    if os.environ.get("QU_REQUIRE") == "ml-dsa-87":
+        part = sig[at + 8 + n :]
+    half = sig[:at] + b"QUS1" + (8 + len(part)).to_bytes(4, "big") + part
     run("half a signature", 103, both[:1], dict(good, **{"/app.sig": half}))
     lacking = dict(two, **{"/a.sig": half})
     run("the first has half a one", 0, ["/a.sig", "/b.sig", "/a", "/b"], lacking, "/a", "/b")

@@ -369,6 +369,14 @@ said "no such kind of signature"
 # moving on from them: --add to a release; a file signed by itself needs its old signature checked
 ok "$T" sign --add --key one.key --pass-file one.txt --release app 1.0 any old/app.txt
 ok "$T" verify --pub one.pub --release app 1.0 any old/app.txt
+ok "$T" keys mixed.bin old/test-1.pub one.pub
+ok "$T" verify --keys mixed.bin --release app 1.0 any old/app.txt
+said "by the next key"
+said "the key in use in mixed.bin has no ml-dsa-87 part"
+if grep -q "the next key in" out; then
+    echo "FAIL: a note for the key that has both"
+    fails=$((fails + 1))
+fi
 no "$T" sign --add --key one.key --pass-file one.txt --pub old/test-1.pub old/message.txt
 said "only of kinds not known here"
 ok "$T" show old/test-1.pub

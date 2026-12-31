@@ -242,7 +242,7 @@ if(QU_BUILD_FETCH)
         add_test(NAME fetch-local COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/fetch_local_test.py
             $<TARGET_FILE:qupdate-fetch-test> $<TARGET_FILE:qupdate-fetch-fault>
             $<TARGET_FILE:fetch_twice> $<TARGET_FILE:fetch_release> $<TARGET_FILE:qupdate-tool> ${updaters})
-        set_tests_properties(fetch-local PROPERTIES SKIP_RETURN_CODE 77)
+        set_tests_properties(fetch-local PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT "QU_REQUIRE=${QU_REQUIRE}")
     endif()
     if(QU_FETCH_NO_CERTIFICATE_CHECK) # it must say so, and not pretend to use a list of authorities
         # (a test with an expression passes with any exit code)

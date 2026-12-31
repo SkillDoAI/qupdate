@@ -33,7 +33,9 @@ target_link_libraries(app PRIVATE qupdate_fetch)
 ```
 
 Set `CMAKE_BUILD_TYPE` (Release), or checking is slow. The signing program isn't built inside another project. Build it
-first, from a clone, with `make` (it is `build/qupdate`): the keys are needed before the application can be built.
+first, with `make`, from a clone of the same version (`git clone --branch v... https://github.com/SkillDoAI/qupdate`; it
+is `build/qupdate`): the keys are needed before the application can be built, and another version may sign in a way that
+the application refuses.
 
 ## Keys, once
 

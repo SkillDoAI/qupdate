@@ -21,7 +21,7 @@ cmake = [b for kind, b in blocks if kind == "cmake"]
 if [len(sh), len(c), len(cmake)] != [4, 2, 1]:
     sys.exit("the quick start has other parts now")
 work = tempfile.mkdtemp()
-os.mkdir(work + "/qupdate")
+shutil.copytree(source, work + "/qupdate", ignore=shutil.ignore_patterns("build*", ".git"))
 here = work + "/teapot"
 env = dict(
     os.environ,
@@ -61,8 +61,12 @@ try:
     put("teapot.c", c[0])
     put("CMakeLists.txt", cmake[0])
     configure, make = sh[3].splitlines()[0].split(" && ")
-    more = ["-DFETCHCONTENT_SOURCE_DIR_QUPDATE=" + source, "-DQU_MBEDTLS_DIR=" + mbedtls]
-    more += ["-DQU_MLDSA_DIR=" + mldsa, "-DQU_SLHDSA_DIR=" + slhdsa, *options]
+    more = [
+        "-DQU_MBEDTLS_DIR=" + mbedtls,
+        "-DQU_MLDSA_DIR=" + mldsa,
+        "-DQU_SLHDSA_DIR=" + slhdsa,
+        *options,
+    ]
     configure += "".join(" " + shlex.quote(o) for o in more)
     said = run(configure + " && " + make + " -j4", here)
     if re.search(r"^ld: warning|teapot.*warning:", said, re.M):

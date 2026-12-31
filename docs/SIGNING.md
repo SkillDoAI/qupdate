@@ -138,9 +138,9 @@ The secret parts are made in the service and stay there. This is Google Cloud KM
 DER (SubjectPublicKeyInfo); the service gives the bare key, and the lines with `printf` put the fixed start before it:
 
 ```sh
-G="--location global --keyring teapot"
-gcloud kms keys versions get-public-key 1 $G --key mldsa  --public-key-format nist-pqc --output-file mldsa.raw
-gcloud kms keys versions get-public-key 1 $G --key slhdsa --public-key-format nist-pqc --output-file slhdsa.raw
+kms() { gcloud kms "$@" --location global --keyring teapot; }
+kms keys versions get-public-key 1 --key mldsa  --public-key-format nist-pqc --output-file mldsa.raw
+kms keys versions get-public-key 1 --key slhdsa --public-key-format nist-pqc --output-file slhdsa.raw
 { printf '\060\202\012\062\060\013\006\011\140\206\110\001\145\003\004\003\023\003\202\012\041\000'; cat mldsa.raw; } > mldsa.der
 { printf '\060\060\060\013\006\011\140\206\110\001\145\003\004\003\024\003\041\000'; cat slhdsa.raw; } > slhdsa.der
 qupdate makepub teapot-1.pub ml-dsa-87=mldsa.der slh-dsa-sha2-128s=slhdsa.der
@@ -152,8 +152,8 @@ let the service sign it, and put the signatures into the `.sig`:
 ```sh
 f=teapot-1.4-linux-x64.tar.gz
 qupdate tosign --pub teapot-1.pub --release teapot 1.4 linux-x64 $f
-gcloud kms asymmetric-sign $G --key mldsa  --version 1 --input-file $f.ml-dsa-87.message         --signature-file mldsa.sig
-gcloud kms asymmetric-sign $G --key slhdsa --version 1 --input-file $f.slh-dsa-sha2-128s.message --signature-file slhdsa.sig
+kms asymmetric-sign --key mldsa  --version 1 --input-file $f.ml-dsa-87.message         --signature-file mldsa.sig
+kms asymmetric-sign --key slhdsa --version 1 --input-file $f.slh-dsa-sha2-128s.message --signature-file slhdsa.sig
 qupdate attach --pub teapot-1.pub --release teapot 1.4 linux-x64 $f ml-dsa-87=mldsa.sig slh-dsa-sha2-128s=slhdsa.sig
 ```
 
@@ -237,8 +237,10 @@ The new library never takes the old kind alone, so an attacker who can break the
 
 **From 0.1 or 0.2 to 0.3**, where ML-DSA-87 and SLH-DSA took the place of P-256 and ML-DSA-65, no key can have both. Make new keys with 0.3,
 and let the first release with the new library trust only those. Sign it, and every one after it, twice: with the
-old key and the old `qupdate`, then with the new ones and `sign --add`. This works with `--release` only. A file signed
-without it can't carry signatures of both: give each version a file and a `.sig` of its own.
+old key and the old `qupdate`, then with the new ones and `sign --add`. This works with `--release` only: otherwise
+`qupdate` checks the signature that is there before it adds one, and it doesn't know the old kinds. For such a file give
+each version a `.sig` of its own, or add the new signatures with a program of yours: `qu_key_sign` leaves what is in the
+`.sig` as it is, without checking it. Make sure yourself that both are for the same content.
 A program that reads its trusted keys from a signed file can't take the new list that way: no list is good for both
 libraries. The new list has to come with the new program, and take the old one's place.
 
