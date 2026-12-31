@@ -23,16 +23,13 @@ version in the header of `main` that is higher than the last release is taken as
 
 ## A release
 
-GitHub Actions is switched off for now, so nothing of what follows here and under "Tests" happens by itself: whoever
-merges runs the same steps by hand, the title check and the tests before the merge, and the release job's after it.
-
-With Actions on there is nothing to do. After a `fix` or a `feat`, once the tests on `main` are green, the workflow finds the next version,
+There is nothing to do. After a `fix` or a `feat`, once the tests on `main` are green, the workflow finds the next version,
 writes it into the header and the guide for coding agents, builds the archive, tries it, and publishes it with a tag. That commit is
 the tag's alone, so on `main` the header's version is old and that guide says `v...`.
 
 ## Tests
 
-With Actions on, `main` takes a pull request only with a title as above and with enough of the code run by the tests: `make coverage`
+`main` takes a pull request only with a title as above and with enough of the code run by the tests: `make coverage`
 with the numbers in `.github/workflows/tests.yml`, which only go up.
 
 ## Who can publish
