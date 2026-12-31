@@ -190,7 +190,7 @@ What is required is settled when the library is built. Nothing that comes from a
 
 To copy files instead, the check with OpenSSL is `include/qupdate.h` and `src/blob.h`, `check.c`,
 `crypto.h`, `crypto_openssl.c`; for `qu_release_open` also `release_file.h` and `release_file.c`. For one kind of signature only, define `QU_REQUIRE_MLDSA87_ONLY` or
-`QU_REQUIRE_SLHDSA_ONLY` for all of them. Everything is C11 with a plain C interface that C++ can include.
+`QU_REQUIRE_SLHDSA_ONLY` as 1 for all of them. Everything is C11 with a plain C interface that C++ can include.
 
 After `make install`, without CMake: `cc teapot.c -lqupdate -lqu_mbedtls`; built with `QU_CRYPTO=openssl`, `-lcrypto`
 too. For the downloader, `-lqupdate_fetch` before them.

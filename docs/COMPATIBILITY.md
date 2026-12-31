@@ -52,4 +52,4 @@ CMake: `qupdate::qupdate`, `qupdate_fetch`, and the options in the README. Messa
 take them apart in a script.
 
 `tests/old/` has a program for each version that made this promise. It is compiled and run against today's
-library, and isn't edited once its version is released.
+library, and isn't edited once its version is released. (0.3.0 broke the promise of 0.1 and 0.2, so theirs are gone.)

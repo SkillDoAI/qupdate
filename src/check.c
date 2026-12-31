@@ -11,6 +11,12 @@
 /* What a signature must have, settled when the library is built (CMake: QU_REQUIRE) */
 #if defined QU_REQUIRE_SLHDSA_ONLY + defined QU_REQUIRE_MLDSA87_ONLY + defined QU_REQUIRE_BOTH > 1
 #error "QU_REQUIRE_BOTH, QU_REQUIRE_SLHDSA_ONLY or QU_REQUIRE_MLDSA87_ONLY: one of them"
+#elif defined QU_REQUIRE_P256_ONLY || defined QU_REQUIRE_MLDSA65_ONLY
+#error "P-256 and ML-DSA-65 are gone since 0.3.0: see docs/SIGNING.md"
+#elif defined QU_REQUIRE_SLHDSA_ONLY && QU_REQUIRE_SLHDSA_ONLY + 0 != 1
+#error "QU_REQUIRE_SLHDSA_ONLY: define it as 1, or not at all"
+#elif defined QU_REQUIRE_MLDSA87_ONLY && QU_REQUIRE_MLDSA87_ONLY + 0 != 1
+#error "QU_REQUIRE_MLDSA87_ONLY: define it as 1, or not at all"
 #elif defined QU_REQUIRE_SLHDSA_ONLY
 #define REQUIRED_PRODUCT QU_BIT_SLHDSA
 #define REQUIRED_TEXT "slh-dsa-sha2-128s"

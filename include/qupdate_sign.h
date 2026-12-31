@@ -27,7 +27,7 @@ extern "C" {
 
 /** What can go wrong. 0 is success. A later version may have more of them. */
 enum qu_sign_error {
-    QU_SIGN_FAILED = 1, /**< no random numbers, out of memory, or a self-check that failed */
+    QU_SIGN_FAILED = 1, /**< no random numbers, or out of memory */
     QU_SIGN_FORMAT,     /**< not such a file, or damaged */
     QU_SIGN_PASS,       /**< the wrong pass phrase, or a damaged file: nobody can tell which; or a
                              new one that is too short or too plain:
@@ -35,7 +35,8 @@ enum qu_sign_error {
     QU_SIGN_ROOM,       /**< the buffer, or the content, is too small or too large */
     QU_SIGN_TWICE,      /**< this part of the key has signed here already, or is there already */
     QU_SIGN_KIND,       /**< no such kind of signature, or the key has no part of it */
-    QU_SIGN_UNFIT       /**< that signature isn't this key's over this content */
+    QU_SIGN_UNFIT /**< that signature isn't this key's over this content (also one just made: it is
+                     checked) */
 };
 /** A short English phrase. */
 const char *qu_sign_error_text(int error);

@@ -105,7 +105,7 @@ const char *qu_sign_error_text(int e)
     case 0:
         return "done";
     case QU_SIGN_FAILED:
-        return "it failed (memory, random numbers or a self-check)";
+        return "it failed (memory or random numbers)";
     case QU_SIGN_FORMAT:
         return "not a file of this kind, or damaged";
     case QU_SIGN_PASS:
